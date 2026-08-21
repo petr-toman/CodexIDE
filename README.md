@@ -21,10 +21,8 @@
 </p>
 
 <p align="center">
-  <img src="https://codexide.org/images/main.png" alt="CODEXIDE inside the Eclipse IDE" width="850" />
+  <img src="https://codexide.org/images/main.png" alt="CODEXIDE inside the Eclipse IDE" width="1110" heigth="683" />
 </p>
-
----
 
 ## What is CODEXIDE?
 
@@ -60,19 +58,19 @@ Codex lives in dockable views and in the menus you already use. It understands y
 
 Switch to **Plan Mode** and Codex explores your codebase in a read-only sandbox, then presents a step-by-step implementation plan without touching a single file. Review it, click **Execute plan**, and watch it come to life with live status.
 
-<p align="center"><img src="https://codexide.org/images/plan.png" alt="Plan mode" width="720" /></p>
+<p align="center"><img src="https://codexide.org/images/plan.png" alt="Plan mode" width="406" height="443" /></p>
 
 ### Review every change
 
 A **Changes** tab streams the running turn's cumulative unified diff, and *Open in compare editor* hands it to the familiar Eclipse compare view: a structure tree of every touched file plus a side-by-side source diff.
 
-<p align="center"><img src="https://codexide.org/images/compare.png" alt="Diff review" width="720" /></p>
+<p align="center"><img src="https://codexide.org/images/compare.png" alt="Diff review"  /></p>
 
 ### Codex in every menu
 
 Right-click a file, a selection, a resource or a console stack trace to run Codex actions.
 
-<p align="center"><img src="https://codexide.org/images/menu.png" alt="Codex context menu" width="720" /></p>
+<p align="center"><img src="https://codexide.org/images/menu.png" alt="Codex context menu"  /></p>
 
 **Java editor** (`Codex` submenu — with a selection the action targets the selected lines, otherwise the whole file):
 
@@ -94,7 +92,7 @@ Explain / Summarize This Element, Describe Project Architecture, Ask a Question 
 
 Right-click any entry in the **Problems** view and choose *Send to Codex*: the agent gets the full diagnostic and its location as context.
 
-<p align="center"><img src="https://codexide.org/images/problems.png" alt="Send to Codex from the Problems view" width="720" /></p>
+<p align="center"><img src="https://codexide.org/images/problems.png" alt="Send to Codex from the Problems view"/></p>
 
 ### Reusable custom prompts
 
@@ -102,19 +100,19 @@ A library of ready-made prompts — *Explain Code*, *Refactor Code*, *Optimize C
 *Modernize Code (Recent Java)*, *Generate Tests* — each with its own name, model, mode and approval policy, and pinnable to the editor context menu. Write your own in
 **Preferences → Codex → Custom Prompts**.
 
-<p align="center"><img src="https://codexide.org/images/prompts.png" alt="Custom prompts preferences" width="720" /></p>
+<p align="center"><img src="https://codexide.org/images/prompts.png" alt="Custom prompts preferences"  /></p>
 
 ### Searchable history
 
 Every conversation is saved, searchable and resumable across projects. The search field queries the **server** (`searchTerm`), so it covers the whole history and not just the loaded page; *Load more* pages through the rest. Rename, Fork, Rollback, Compact, archive, restore and permanent delete are all available, and the list follows server notifications live.
 
-<p align="center"><img src="https://codexide.org/images/history.png" alt="Conversation history view" width="720" /></p>
+<p align="center"><img src="https://codexide.org/images/history.png" alt="Conversation history view"  /></p>
 
 ### Stay in control
 
 Pick your model, choose Code or Ask mode, set a reasoning effort, follow the live token counter and keep an eye on your rolling quota from the compact toolbar under the chat box.
 
-<p align="center"><img src="https://codexide.org/images/info.png" alt="Model selector and quota indicator" width="720" /></p>
+<p align="center"><img src="https://codexide.org/images/info.png" alt="Model selector and quota indicator" /></p>
 
 ### And also
 
