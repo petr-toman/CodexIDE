@@ -1,0 +1,246 @@
+<p align="center">
+  <img src="https://codexide.org/images/logo.png" alt="CODEXIDE" width="230" />
+</p>
+
+<h1 align="center">CODEXIDE</h1>
+
+<p align="center">
+  <strong>The OpenAI Codex agent, built right into Eclipse.</strong><br/>
+  Chat, plan, refactor and review code with the full power of Codex without ever leaving your IDE.
+</p>
+
+<p align="center">
+  <a href="https://www.codexide.com">www.codexide.com</a> ·
+  <a href="#installation">Install</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#embedding-the-java-client">Java client</a> ·
+  <a href="#license">License</a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache 2.0" />
+  <img src="https://img.shields.io/badge/Eclipse-2025%2B-2C2255.svg" alt="Eclipse 2025+" />
+  <img src="https://img.shields.io/badge/Java-17%2B-orange.svg" alt="Java 17+" />
+  <img src="https://img.shields.io/badge/dependencies-none-brightgreen.svg" alt="No dependencies" />
+</p>
+
+<p align="center">
+  <img src="https://codexide.org/images/main.png" alt="CODEXIDE inside the Eclipse IDE" width="850" />
+</p>
+
+---
+
+## What is CODEXIDE?
+
+CODEXIDE is an open source Eclipse plugin that embeds the **OpenAI Codex agent** into the IDE. It drives the official [Codex App Server] https://developers.openai.com/codex/app-server) over JSON-RPC and reuses the account you already linked with the `codex` CLI — no separate window, no copy-paste, no context switching.
+
+It is made of two independent layers, both in this repository:
+| Layers | Packages | |
+| ------------------------ | ---------------------- | ------------------------------------------------------------------ |
+| **Eclipse plugin**       | `org.codexide`         | Views, menus, preference pages and the SWT chat UI                 |
+| **Codex harness client** | `org.codexide.codex.*` | A standalone, dependency-free Java client for the Codex App Server |
+
+The client layer has no Eclipse dependency and can be embedded in any Java application.
+
+## Hello OpenAI
+
+If OpenAI happens to have a small bag of credits, tokens, sponsorship, developer support or even a forgotten GPU-shaped piggy bank lying around we would be very happy to give it a loving home.
+
+In exchange, we promise to spend the tokens responsibly.
+
+Well… mostly responsibly.
+
+Thanks for considering giving a small boost to an independent project trying to make Codex feel at home inside Eclipse. ❤️
+
+---
+
+## Features
+
+### Native Eclipse experience
+
+Codex lives in dockable views and in the menus you already use. It understands your open files, your selection and your projects, and works exactly where you do.
+
+### Agentic Plan mode
+
+Switch to **Plan Mode** and Codex explores your codebase in a read-only sandbox, then presents a step-by-step implementation plan without touching a single file. Review it, click **Execute plan**, and watch it come to life with live status.
+
+<p align="center"><img src="https://codexide.org/images/plan.png" alt="Plan mode" width="720" /></p>
+
+### Review every change
+
+A **Changes** tab streams the running turn's cumulative unified diff, and *Open in compare editor* hands it to the familiar Eclipse compare view: a structure tree of every touched file plus a side-by-side source diff.
+
+<p align="center"><img src="https://codexide.org/images/compare.png" alt="Diff review" width="720" /></p>
+
+### Codex in every menu
+
+Right-click a file, a selection, a resource or a console stack trace to run Codex actions.
+
+<p align="center"><img src="https://codexide.org/images/menu.png" alt="Codex context menu" width="720" /></p>
+
+**Java editor** (`Codex` submenu — with a selection the action targets the selected lines, otherwise the whole file):
+
+- **Code Analysis by Codex** : bugs, code smells, performance, security and improvements. The reply is constrained by a JSON schema (`outputSchema`), so findings are always parseable and land as markers in the **Problems** view (marker type `org.codexide.codexProblem`).
+- **Find Possible NullPointerExceptions** : NPE-focused analysis, same marker pipeline.
+- **Explain Code**, **Detect Duplicated Code** : read-only conversations.
+- **Code Review** : runs Codex's *native* reviewer (`review/start`) on uncommitted changes.
+- **Refactor**, **Optimize**, **Simplify**, **Modernize (Recent Java)**, **Loops ↔ Streams**,
+  **Generate JavaDoc**, **Generate Unit Tests** : conversations allowed to edit the project (`workspace-write` sandbox, changes still go through the approval prompt).
+
+**Package/Project Explorer** (`Codex` submenu on any file, folder or project):
+Explain / Summarize This Element, Describe Project Architecture, Ask a Question About the Project
+· Generate Code, Analyze Log / Trace / Dump, Git: Generate Commit Message, Git: Explain Changes
+· Git: Summarize Pull Request , Git: Pre-Commit Review.
+
+**Console** : *Analyze Exception with Codex* uses the selection, or the last stack trace printed, and opens a conversation on the root cause. If a source file from the trace is found in the workspace, its project becomes the conversation's working directory.
+
+### From problem to fix in one click
+
+Right-click any entry in the **Problems** view and choose *Send to Codex*: the agent gets the full diagnostic and its location as context.
+
+<p align="center"><img src="https://codexide.org/images/problems.png" alt="Send to Codex from the Problems view" width="720" /></p>
+
+### Reusable custom prompts
+
+A library of ready-made prompts — *Explain Code*, *Refactor Code*, *Optimize Code*,
+*Modernize Code (Recent Java)*, *Generate Tests* — each with its own name, model, mode and approval policy, and pinnable to the editor context menu. Write your own in
+**Preferences → Codex → Custom Prompts**.
+
+<p align="center"><img src="https://codexide.org/images/prompts.png" alt="Custom prompts preferences" width="720" /></p>
+
+### Searchable history
+
+Every conversation is saved, searchable and resumable across projects. The search field queries the **server** (`searchTerm`), so it covers the whole history and not just the loaded page; *Load more* pages through the rest. Rename, Fork, Rollback, Compact, archive, restore and permanent delete are all available, and the list follows server notifications live.
+
+<p align="center"><img src="https://codexide.org/images/history.png" alt="Conversation history view" width="720" /></p>
+
+### Stay in control
+
+Pick your model, choose Code or Ask mode, set a reasoning effort, follow the live token counter and keep an eye on your rolling quota from the compact toolbar under the chat box.
+
+<p align="center"><img src="https://codexide.org/images/info.png" alt="Model selector and quota indicator" width="720" /></p>
+
+### And also
+
+- **Steering** : the input stays enabled during a turn, so a follow-up message steers it (`turn/steer`) instead of interrupting it.
+- **`@` file mentions** : typing `@` opens a fuzzy file-search popup (`fuzzyFileSearch`) over the conversation's working directory; the reference is sent as a `mention` carrying the absolute path.
+- **Images** : attach or paste (Ctrl+V) a screenshot into the chat (`localImage`).
+- **Markdown chat** : headers, bold/italic, inline code, fenced blocks, lists, quotes; links open in the system browser.
+- **Inline approvals** : command, file-change and permission approvals appear inside the conversation with Accept / Decline / Interrupt, plus an *Auto-approve* switch. An approval answered elsewhere disappears automatically (`serverRequest/resolved`).
+- **Sandbox choice** : new conversations ask for the sandbox (read-only / workspace-write / full access) and the approval policy instead of forcing full access.
+- **Skills** : add, edit and delete Codex skills from **Preferences → Codex → Skills**.
+- **Windows Sandbox** : check readiness and install the sandbox helpers
+  (`windowsSandbox/readiness`, `windowsSandbox/setupStart`) without leaving Eclipse.
+- **Push-to-talk transcription** : hold the mic button in the composer to dictate; the text is inserted at the cursor and never sent automatically. Supports OpenAI   (`gpt-4o-mini-transcribe`, `gpt-4o-transcribe`, `whisper-1`) or a whisper.cpp server; the API key lives in Eclipse secure storage (`OPENAI_API_KEY` as a fallback). Enable it under **Preferences → Codex → Audio Transcription**.
+- **Workspace refresh** : files written by the agent are refreshed in the workspace automatically.
+
+---
+
+## Installation
+
+### Prerequisites
+
+1. **Codex CLI installed and signed in.** Install the OpenAI Codex CLI and run it once from a terminal so it opens the browser sign-in and links your ChatGPT account. CODEXIDE reuses that same session: if `codex` works in your terminal, it works in Eclipse. If the executable is not on the `PATH`, set the `CODEX_EXECUTABLE` environment variable.
+2. **Eclipse 2025 or newer**
+
+### From the update site
+
+1. **Help → Install New Software…**
+
+2. Click **Add…** next to *Work with*, name it `CODEXIDE` and paste this location:
+   
+   ```
+   https://www.codexide.com/eclipse/update
+   ```
+
+3. Tick the **CODEXIDE** feature. If the list looks empty, uncheck *Group items by category*, then click **Next**.
+
+4. Confirm the install details and accept the terms of the license agreement, then click **Finish**.
+
+5. If a warning about unsigned or self-signed content appears, choose to trust it and continue, then restart Eclipse.
+
+6. **Window → Show View → Other…** and pick a **Codex** view. You are ready to chat, plan and refactor without leaving your Eclipse IDE.
+
+Newer versions install from **Help → Check for Updates** once the site is registered.
+
+> **Not seeing any results?** Check that the update site URL is exact, that your machine can reach it (corporate proxies may block it), and that `codex` runs from your terminal so its authentication is in place.
+
+---
+
+## Embedding the Java client
+
+`org.codexide.codex.*` is a **dependency-free Java client for the Codex App Server**, usable outside Eclipse. It speaks JSON-RPC 2.0 over stdio using newline-delimited JSON (JSONL), exactly as documented at [developers.openai.com/codex/app-server](https://developers.openai.com/codex/app-server).
+JSON is handled by the bundled `org.codexide.json` library — nothing else is required.
+
+```java
+CodexHarnessClient client = CodexHarnessClient.spawn();     // spawns `codex app-server`
+// or: CodexHarnessClient.attach(serverStdout, serverStdin);
+
+client.addListener(new CodexEventListener() {
+    @Override
+    public void onAgentMessageDelta(String itemId, String delta, JSONObject params) {
+        System.out.print(delta);
+    }
+});
+client.setServerRequestHandler(new CodexServerRequestHandler() {
+    @Override
+    public ApprovalDecision onCommandApproval(ApprovalRequest request) {
+        return ApprovalDecision.accept();
+    }
+});
+
+client.start();
+client.initialize(new ClientInfo("my_app", "My App", "0.1.0"), new Capabilities());
+
+CodexThread thread = client.threads().start(new ThreadStartParams());
+Turn turn = client.turns().start(thread.id(), "Run the tests and fix failures.");
+// ... read notifications until turn/completed ...
+client.close();
+```
+
+                                                                                                                |
+
+---
+
+## Soure code layout
+
+```
+org/codexide/            Eclipse plugin + SWT chat UI
+org/codexide/audio/      Audio capture / transcription (push-to-talk)
+org/codexide/codex/      Codex App Server client (rpc, model, event, api)
+org/codexide/json/       Bundled JSON library
+```
+
+---
+
+## Who is behind it
+
+CODEXIDE is built and maintained by the developers at **[ILM Informatique](https://www.ilm-informatique.fr)**, the team behind [jOpenDocument](https://www.jopendocument.org) (a pure-Java library for reading, writing and generating OpenDocument files without OpenOffice or LibreOffice) and [OpenConcerto](https://www.openconcerto.org) (a free, open-source ERP and management software for small and medium businesses).
+
+AI coding agents have changed the way many developers work, but Eclipse was left behind: the available options were barely maintained, awkward to use, or stopped at a simple chat box. We use Eclipse every day and wanted the real thing : an agent that understands your files and projects, plans before it acts, and lets you review every change, right where you already code.
+
+---
+
+## License
+
+Licensed under the **Apache License, Version 2.0**.
+
+```
+Copyright ILM Informatique
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+---
+
+<p align="center"><sub>Made in France with Love.</sub></p>
