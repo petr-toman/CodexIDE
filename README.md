@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="https://codexide.org/images/logo.png" alt="CODEXIDE" width="230" />
-</p>
-
 <h1 align="center">CODEXIDE</h1>
 
 <p align="center">
