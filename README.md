@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.codexide.com">www.codexide.com</a> ·
+  <a href="https://www.codexide.org">www.codexide.org</a> ·
   <a href="#installation">Install</a> ·
   <a href="#features">Features</a> ·
   <a href="#embedding-the-java-client">Java client</a> ·
