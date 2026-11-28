@@ -37,3 +37,7 @@ jobs:
       - run: python scripts/ci-maven.py
       - run: bash scripts/test.sh
         shell: bash
+      - name: Construct actual chat UI on macOS
+        if: runner.os == 'macOS'
+        run: bash scripts/test.sh --construction
+        shell: bash

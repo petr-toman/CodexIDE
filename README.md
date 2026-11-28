@@ -32,11 +32,12 @@ Requires **Java 21+**, **Eclipse 2025-12+**, and an installed, authenticated **C
 
 ---
 
-> **Community fork — 1.5.0:** improved macOS CLI discovery, persistent settings and
+> **Community fork — 1.5.1:** improved macOS CLI discovery, persistent settings and
 > conversations, compact command logs, connection recovery and safe message restoration.
 > Both implementation iterations are included in `main`. Basic operation has been tested in
 > Eclipse by the maintainer for the preceding release (2026-11-28). Version 1.5.0 adds a
 > paperclip composer, removable file attachments and structured code/table rendering.
+> Version 1.5.1 fixes hidden-dock activation and missing active-window handling when opening chats.
 > Extended ADT integration remains planned.
 >
 > [Install and configure (Czech)](docs/INSTALL_CS.md) · [Build and testing](docs/DEVELOPMENT.md) ·
@@ -224,7 +225,7 @@ or retrieve a build artifact:
 1. Open [Build and regression tests](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    and select a successful run for **main**. Download **CodexIDE-update-site** under Artifacts
    (GitHub sign-in may be required).
-2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.5.0-SNAPSHOT.zip`.
+2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.5.1-SNAPSHOT.zip`.
    If you already have a standalone update-site ZIP, use it directly.
 3. In Eclipse select **Help → Install New Software… → Add… → Archive…** and choose the
    **inner update-site ZIP**. Select **CodexIDE Community Fork**, complete installation and restart.

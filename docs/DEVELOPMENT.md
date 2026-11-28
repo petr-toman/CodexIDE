@@ -13,7 +13,7 @@ bash scripts/test.sh
 xvfb-run -a bash scripts/test.sh --ui
 ```
 
-Output: `repository/target/codexide-update-site-1.5.0-SNAPSHOT.zip` (Eclipse p2 archive).
+Output: `repository/target/codexide-update-site-1.5.1-SNAPSHOT.zip` (Eclipse p2 archive).
 CI builds and tests on Linux (including native SWT), plus core/process smoke tests on macOS and Windows. Linux attaches this ZIP. No API/SAP credentials are required for tests.
 For PDE, import the root as an Existing Project into Workspace and run an Eclipse Application
 against a separate test workspace. Manifest, plugin.xml, .project and .classpath are included.
@@ -36,6 +36,19 @@ mention vs image wire input and attachment recovery/history matching without a p
 code clipboard fidelity and reuse of completed blocks/selection. It checks that Send remains
 visible at 700/420/320-pixel shell widths. An optional output PNG argument captures the native
 component preview for visual inspection. It is not an end-to-end Eclipse workbench test.
+
+## Opening/placement regressions (1.5.1)
+
+`ViewPlacementTests` uses real E4 model elements and service doubles. The hidden/unrendered
+saved-stack case fails on 1.5.0: the new part moves into its stack without revealing the stack.
+The regression checks render/visibility flags, selected part and an ACTIVATE request through
+Eclipse's part service, plus fallback page selection when no workbench window is active.
+`ChatConstructionUiTests` constructs the actual `CodexChatComposite`, including its real
+composer and initialization order, for all four saved modes. An isolated in-memory preference
+store avoids account/workspace changes. It also edits a draft and resizes the dock.
+Linux runs this with the UI suite; macOS CI uses `--construction` and `-XstartOnFirstThread`.
+This is native component/model coverage, not a full running Eclipse workbench or a reproduction
+of every macOS workspace layout. Verify the affected workspace after installing the patch.
 
 ## Recovery fault injection
 

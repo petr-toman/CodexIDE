@@ -4,12 +4,14 @@ import java.util.List;
 
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.e4.ui.model.application.ui.advanced.MPerspective;
+import org.eclipse.e4.ui.model.application.ui.MUIElement;
 import org.eclipse.e4.ui.model.application.ui.advanced.MPlaceholder;
 import org.eclipse.e4.ui.model.application.ui.basic.MPart;
 import org.eclipse.e4.ui.model.application.ui.basic.MPartStack;
 import org.eclipse.e4.ui.model.application.ui.basic.MStackElement;
 import org.eclipse.e4.ui.model.application.ui.basic.MWindow;
 import org.eclipse.e4.ui.workbench.modeling.EModelService;
+import org.eclipse.e4.ui.workbench.modeling.EPartService;
 import org.eclipse.ui.IViewPart;
 
 /**
@@ -61,8 +63,22 @@ final class CodexViewPlacement {
             if (!target.getChildren().contains(element)) {
                 target.getChildren().add(element);
             }
+            // A saved dock can still exist in the model while hidden or not rendered.
+            // Moving a visible view into it must not make New Conversation disappear.
+            for (MUIElement container = target; container != null && container != perspective; container = container.getParent()) {
+                container.setToBeRendered(true);
+                container.setVisible(true);
+            }
             element.setToBeRendered(true);
+            element.setVisible(true);
+            part.setToBeRendered(true);
+            part.setVisible(true);
             target.setSelectedElement(element);
+            final EPartService partService = view.getSite().getService(EPartService.class);
+            if (partService != null) {
+                // Use the workbench service to restore minimized stacks and activate their part.
+                partService.showPart(part, EPartService.PartState.ACTIVATE);
+            }
         } catch (final Exception ex) {
             CodexPlugin.log(IStatus.WARNING, "Unable to place the Codex view next to the editors", ex);
         }

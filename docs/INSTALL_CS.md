@@ -1,4 +1,4 @@
-# CodexIDE Community Fork — instalace a provoz (1.5.0)
+# CodexIDE Community Fork — instalace a provoz (1.5.1)
 
 Fork vychází z openconcerto/CodexIDE. Používá původní Java/SWT rozhraní a stejný Codex app-server.
 Nepřidává další AI server ani nemění přihlášení k Codex CLI.
@@ -10,6 +10,14 @@ přepínač výpisů a zotavení po chybě. Dne 28. 11. 2026 uživatel potvrdil 
 Verze 1.5.0 upravuje zadávání a čitelnost odpovědí; hlavní stránka nastavení obsahuje
 požadavky a odkaz na instalaci CLI. Nový vzhled ještě ověřte ve svém Eclipse.
 Rozšířená integrace ADT a MCP formuláře jsou v dalším plánu.
+
+## Oprava otevření konverzace (1.5.1)
+
+Při přesunu nové záložky do uloženého skrytého docku se nyní dock zviditelní a konverzace
+znovu aktivuje přes Eclipse. Pokud událost menu nemá aktivní okno, použije se dostupná
+stránka existujícího okna. Případná chyba otevření se zobrazí dialogem a v Error Logu.
+Aktualizace zachovává workspace i historii; není potřeba mazat nastavení.
+Záznamy `Codex perf: ... MCP ... ready` jsou informace o připojení, nikoli chyby UI.
 
 ## Předpoklady
 
@@ -31,7 +39,7 @@ lze nastavit v **Install/Update → Automatic Updates**. Adresu je možné přid
 
 Beta kanál obsahuje veřejně vydané beta i stabilní verze. Adresy `/updates/stable/` a
 `/updates/latest/` poskytují pouze stabilní vydání a do prvního takového vydání budou prázdné.
-GitHub Pages jsou zapnuté. Vydání `v1.5.0` publikujte bez příznaku pre-release; po úspěšném
+GitHub Pages jsou zapnuté. Vydání `v1.5.1` publikujte bez příznaku pre-release; po úspěšném
 nasazení se stejný balíček objeví v obou kanálech. Postup popisuje [PUBLISHING.md](PUBLISHING.md).
 
 ## Instalace ZIP
@@ -42,7 +50,7 @@ Případně lze použít artefakt sestavení:
 1. Na [GitHub Actions](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    otevřete úspěšný běh větve **main** a stáhněte artefakt **CodexIDE-update-site**.
    Stažení může vyžadovat přihlášení ke GitHubu. Rozbalte vnější ZIP: uvnitř je instalační
-   `codexide-update-site-1.5.0-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
+   `codexide-update-site-1.5.1-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
 2. Eclipse → **Help → Install New Software… → Add… → Archive…** a vyberte ZIP update site.
 3. Zvolte **CodexIDE Community Fork**, potvrďte instalaci a restartujte Eclipse.
 4. Pokud již nainstalovaný upstream blokuje aktualizaci, odinstalujte pouze CodexIDE v

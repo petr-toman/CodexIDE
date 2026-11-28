@@ -16,6 +16,7 @@ import org.codexide.codex.model.ThreadStartParams;
 import org.codexide.codex.model.Turn;
 import org.codexide.json.JSONObject;
 import org.eclipse.core.runtime.IStatus;
+import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.ui.IViewPart;
 import org.eclipse.ui.IWorkbenchPage;
@@ -393,9 +394,12 @@ public final class ConversationViews {
     /** UI thread only. */
     private static void open(final Payload payload, final String secondaryId) {
         openClickMillis = System.currentTimeMillis();
-        final IWorkbenchWindow window = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
-        final IWorkbenchPage page = window == null ? null : window.getActivePage();
+        final IWorkbenchPage page = activePage(PlatformUI.getWorkbench().getActiveWorkbenchWindow(),
+                PlatformUI.getWorkbench().getWorkbenchWindows());
         if (page == null) {
+            CodexPlugin.log(IStatus.WARNING, "Cannot open a Codex conversation: no workbench page is available", null);
+            MessageDialog.openWarning(org.eclipse.swt.widgets.Display.getCurrent().getActiveShell(),
+                    "Codex conversation", "Open an Eclipse perspective, then try New Conversation again.");
             return;
         }
         synchronized (PENDING) {
@@ -406,12 +410,25 @@ public final class ConversationViews {
             logStage("showView returned");
             CodexViewPlacement.placeInCodexStack(view);
             logStage("placeInCodexStack returned");
-        } catch (final PartInitException ex) {
+            page.activate(view);
+            logStage("conversation activated after placement");
+        } catch (final PartInitException | RuntimeException ex) {
             synchronized (PENDING) {
                 PENDING.remove(secondaryId);
             }
             CodexPlugin.log(IStatus.ERROR, "Unable to open the conversation view", ex);
+            MessageDialog.openError(page.getWorkbenchWindow().getShell(), "Codex conversation",
+                    "Unable to open the conversation. See Window > Show View > Error Log for details.");
         }
+    }
+
+    /** macOS menu/restore events may temporarily have no active workbench window. */
+    static IWorkbenchPage activePage(final IWorkbenchWindow active, final IWorkbenchWindow[] windows) {
+        if (active != null && active.getActivePage() != null) { return active.getActivePage(); }
+        for (final IWorkbenchWindow candidate : windows) {
+            if (candidate != null && candidate.getActivePage() != null) { return candidate.getActivePage(); }
+        }
+        return null;
     }
 
     static Payload consume(final String secondaryId) {

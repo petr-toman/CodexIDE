@@ -38,7 +38,7 @@ rule; rerun the failed jobs after adding it. Keep other protection rules in plac
 2. Create a GitHub Release from the matching tag/commit.
 3. Attach **one** standalone update-site ZIP to that release. Its filename must contain
    `update_site` or `update-site` and end in `.zip` (for example,
-   `CodexIDE_1.5.0_update_site.zip`). Do not attach the outer GitHub Actions artifact ZIP.
+   `CodexIDE_1.5.1_update_site.zip`). Do not attach the outer GitHub Actions artifact ZIP.
 4. Mark beta releases as **pre-release**; leave that option off only for a full stable release.
 5. Publish. **Publish Eclipse update sites** runs automatically and replaces the Pages site.
    Published/edited/deleted/unpublished release events rebuild the channel listing.
@@ -49,10 +49,10 @@ qualifier. Do not overwrite binaries under an existing release/version. Publish 
 instead so cached p2 metadata continues to identify the same binaries. Archive-only releases
 without an installer are skipped; multiple installer ZIPs or malformed archives stop publication.
 
-## Publishing 1.5.0 to both channels
+## Publishing 1.5.1 to both channels
 
-Create tag/release **v1.5.0** from the 1.5.0 commit on `main` and attach
-**CodexIDE_1.5.0_update_site.zip**. Leave **Set as a pre-release** unchecked.
+Create tag/release **v1.5.1** from the 1.5.1 commit on `main` and attach
+**CodexIDE_1.5.1_update_site.zip**. Leave **Set as a pre-release** unchecked.
 One full release is included in **beta**, **stable** and **latest** automatically; do not
 publish separate beta/stable ZIPs or rebuild the same version with another qualifier.
 After the publication workflow succeeds, an existing 1.4.x installation can use

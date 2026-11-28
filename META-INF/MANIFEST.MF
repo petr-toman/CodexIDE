@@ -2,7 +2,7 @@ Manifest-Version: 1.0
 Bundle-ManifestVersion: 2
 Bundle-Name: CodexIDE Community Fork
 Bundle-SymbolicName: org.codexide;singleton:=true
-Bundle-Version: 1.5.0.qualifier
+Bundle-Version: 1.5.1.qualifier
 Bundle-Vendor: ILM Informatique / Petr Toman community fork
 Bundle-Activator: org.codexide.CodexPlugin
 Bundle-RequiredExecutionEnvironment: JavaSE-21

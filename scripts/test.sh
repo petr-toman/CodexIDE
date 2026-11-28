@@ -26,8 +26,14 @@ java @target/regression-java.args org.codexide.RegressionTests
 java @target/regression-java.args org.codexide.codex.ExecutableTests
 java @target/regression-java.args org.codexide.RecoveryTests
 java @target/regression-java.args org.codexide.PresentationTests
+java @target/regression-java.args org.codexide.ViewPlacementTests
+ui_java=()
+if [[ "$(uname -s)" == "Darwin" ]]; then ui_java=(-XstartOnFirstThread); fi
 if [[ "${1:-}" == "--ui" ]]; then
-  java @target/regression-java.args org.codexide.ChatUiTests
-  java @target/regression-java.args org.codexide.RecoveryUiTests
-  java @target/regression-java.args org.codexide.PresentationUiTests
+  java "${ui_java[@]}" @target/regression-java.args org.codexide.ChatUiTests
+  java "${ui_java[@]}" @target/regression-java.args org.codexide.RecoveryUiTests
+  java "${ui_java[@]}" @target/regression-java.args org.codexide.PresentationUiTests
+fi
+if [[ "${1:-}" == "--ui" || "${1:-}" == "--construction" ]]; then
+  java "${ui_java[@]}" @target/regression-java.args org.codexide.ChatConstructionUiTests
 fi

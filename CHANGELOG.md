@@ -4,6 +4,14 @@ Both iterations are integrated into `main` through [PR #1](https://github.com/pe
 and [PR #2](https://github.com/petr-toman/CodexIDE/pull/2). Eclipse testing was reported successful
 by the maintainer on 2026-11-28. The 1.5.0 iteration refreshes the composer and message presentation.
 
+## 1.5.1 — 2026-11-28
+
+- Reveal hidden/unrendered saved Codex docks and activate the moved conversation through Eclipse's part service and compatibility page.
+- Fall back to an existing workbench page when a macOS menu/restore event has no active window.
+- Show a visible warning/error when opening cannot proceed instead of silently returning; retain the detailed Error Log entry.
+- Add real E4 model regression checks for hidden docks and page selection, plus actual chat-surface construction for all four stored access/plan modes.
+- Run actual native chat construction on Linux and macOS CI; keep Windows build/headless coverage.
+
 ## 1.5.0 — 2026-11-28
 
 - Introduce a bordered composer with a theme-aware HiDPI paperclip, multiple-file selection, file drop and individually removable attachment chips.
