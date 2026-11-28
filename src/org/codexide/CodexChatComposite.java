@@ -697,7 +697,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         });
 
         goalItem = new ToolItem(new ToolBar(bottomBar, SWT.FLAT), SWT.PUSH);
-        goalItem.setToolTipText("More options: command logs and conversation goal");
+        goalItem.setToolTipText("More options: command logs, conversation goal and reconnect");
         goalItem.setText("⋯");
         goalItem.addSelectionListener(new SelectionAdapter() {
             @Override
@@ -1541,6 +1541,11 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                 clearGoal();
             }
         });
+        new MenuItem(menu, SWT.SEPARATOR);
+        final MenuItem reconnect = new MenuItem(menu, SWT.PUSH);
+        reconnect.setText("Reconnect Codex");
+        reconnect.setEnabled(session.connectionState() != CodexUiSession.ConnectionState.CONNECTING);
+        reconnect.addListener(SWT.Selection, event -> reconnectButton.notifyListeners(SWT.Selection, new Event()));
         showDropDown(menu, goalItem);
     }
 

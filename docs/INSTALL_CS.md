@@ -100,6 +100,7 @@ globálního `~/.codex/config.toml`; ukládají se do nastavení workspace.
   celý zůstává v tooltipu.
 - Stav spojení a využití účtu jsou nahoře. **Reconnect** se zobrazí při potřebě obnovy.
   Rutinní Idle/Active se zapisuje do záhlaví místo historie.
+- Ruční obnovení je dostupné vždy přes **⋯ → Reconnect Codex**, i když spojení stále vypadá aktivní.
 
 ## Výpisy a vzhled
 
