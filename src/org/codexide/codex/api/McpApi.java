@@ -23,7 +23,12 @@ public final class McpApi {
      * {@code "full"} or {@code "toolsAndAuthOnly"}.
      */
     public JSONObject statusList(final String detail, final String cursor, final Integer limit) {
+        return statusList(detail, cursor, limit, null);
+    }
+
+    public JSONObject statusList(final String detail, final String cursor, final Integer limit, final String threadId) {
         final JSONObject params = new JSONObject();
+        params.putOpt("threadId", threadId);
         params.putOpt("detail", detail);
         params.putOpt("cursor", cursor);
         params.putOpt("limit", limit);

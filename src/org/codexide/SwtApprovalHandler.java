@@ -168,14 +168,38 @@ public final class SwtApprovalHandler implements CodexServerRequestHandler {
     @Override
     public ElicitationOutcome onMcpElicitation(final ElicitationRequest request) {
         final ChatPeer chat = session.chatFor(request.threadId());
-        if (!request.isUrlMode()) {
-            // Form-mode elicitations need a form renderer this client does not have.
-            if (chat != null) {
-                chat.postInfo("⚠ MCP server \"" + request.serverName()
-                        + "\" asked for form input, which this client does not support : declined.");
+        if (request.isFormMode()) {
+            final ElicitationOutcome[] outcome = { ElicitationOutcome.cancel() };
+            if (display.isDisposed()) { return outcome[0]; }
+            if (chat != null) { chat.onWaitingForUser(true); }
+            try {
+                display.syncExec(() -> {
+                    final Shell parent = dialogParent(chat);
+                    if (closed || parent == null) { return; }
+                    final McpFormDialog dialog = new McpFormDialog(parent, request);
+                    dialog.create();
+                    final Shell shell = dialog.getShell();
+                    final var dismissed = new java.util.concurrent.atomic.AtomicBoolean();
+                    final Runnable dismiss = () -> {
+                        dismissed.set(true);
+                        if (!display.isDisposed()) { display.asyncExec(() -> { if (!shell.isDisposed()) { shell.dispose(); } }); }
+                    };
+                    final String key = registerPending(request.requestId(), dismiss);
+                    try {
+                        if (!closed && dialog.open() == org.eclipse.jface.window.Window.OK && !closed && !dismissed.get()) {
+                            outcome[0] = ElicitationOutcome.accept(dialog.result());
+                        }
+                    } finally {
+                        unregisterPending(key, dismiss);
+                        if (!shell.isDisposed()) { shell.dispose(); }
+                    }
+                });
+            } finally {
+                if (chat != null) { chat.onWaitingForUser(false); }
             }
-            return ElicitationOutcome.decline();
+            return outcome[0];
         }
+        if (!request.isUrlMode()) { return ElicitationOutcome.decline(); }
         final String url = request.url();
         final StringBuilder message = new StringBuilder("MCP server \"")
                 .append(request.serverName()).append("\" is requesting input.\n");
@@ -201,10 +225,9 @@ public final class SwtApprovalHandler implements CodexServerRequestHandler {
                 box.setMessage(message.toString());
                 final int answer = box.open();
                 if (answer == SWT.YES) {
-                    if (url != null) {
-                        Program.launch(url);
+                    if (url != null && (url.startsWith("https://") || url.startsWith("http://")) && Program.launch(url)) {
+                        outcome[0] = ElicitationOutcome.accept();
                     }
-                    outcome[0] = ElicitationOutcome.accept();
                 } else if (answer == SWT.CANCEL) {
                     outcome[0] = ElicitationOutcome.cancel();
                 } else {
@@ -291,7 +314,7 @@ public final class SwtApprovalHandler implements CodexServerRequestHandler {
                                     final String message, final String summary) {
         if (closed) { return ApprovalDecision.decline(); }
         final ChatPeer chat = session.chatFor(request.threadId());
-        if (chat != null && chat.isAutoApprove()) {
+        if (chat != null && chat.isAutoApprove(request.turnId())) {
             chat.postInfo("✔ Auto-approved: " + summary);
             return ApprovalDecision.accept();
         }

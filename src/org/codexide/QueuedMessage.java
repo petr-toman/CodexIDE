@@ -2,6 +2,7 @@ package org.codexide;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.codexide.codex.model.ApprovalPolicy;
 
 /**
  * One user submission waiting in the message queue: the text, the IDE context captured when it was
@@ -21,14 +22,26 @@ final class QueuedMessage {
     /** Maximum length of the single-line preview shown in the queue table. */
     private static final int PREVIEW_LENGTH = 90;
 
+    record Permissions(int mode, ApprovalPolicy approval) {
+        String label() {
+            return ChatModeHelp.LABELS[mode] + (mode == ChatModeHelp.PLAN ? "" : approval == ApprovalPolicy.NEVER ? " / Auto" : " / Ask");
+        }
+    }
+
     private String text;
     private final String ideContext;
     private final List<String> images;
+    private final Permissions permissions;
 
     QueuedMessage(final String text, final String ideContext, final List<String> images) {
+        this(text, ideContext, images, null);
+    }
+
+    QueuedMessage(final String text, final String ideContext, final List<String> images, final Permissions permissions) {
         this.text = text == null ? "" : text;
         this.ideContext = ideContext;
         this.images = images == null ? new ArrayList<String>() : new ArrayList<String>(images);
+        this.permissions = permissions;
     }
 
     String text() {
@@ -48,6 +61,10 @@ final class QueuedMessage {
         return new ArrayList<String>(images);
     }
 
+    Permissions permissions() {
+        return permissions;
+    }
+
     int imageCount() {
         return images.size();
     }
@@ -65,6 +82,7 @@ final class QueuedMessage {
         if (preview.isEmpty()) {
             preview = "(attachments only)";
         }
-        return images.isEmpty() ? preview : preview + "   📎" + images.size();
+        if (!images.isEmpty()) { preview += "   📎" + images.size(); }
+        return permissions == null ? preview : preview + "   [" + permissions.label() + "]";
     }
 }

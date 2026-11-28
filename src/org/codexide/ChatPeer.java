@@ -16,6 +16,8 @@ public interface ChatPeer {
     /** Whether command/file-change approvals should be accepted automatically. */
     boolean isAutoApprove();
 
+    default boolean isAutoApprove(final String turnId) { return false; }
+
     /** Whether a turn is currently running on this conversation. Callable from any thread. */
     boolean isTurnInProgress();
 

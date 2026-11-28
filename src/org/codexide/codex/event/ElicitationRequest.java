@@ -16,9 +16,21 @@ public final class ElicitationRequest {
     public static final String MODE_URL = "url";
 
     private final JSONObject params;
+    private final Object requestId;
 
     public ElicitationRequest(final JSONObject params) {
+        this(null, params);
+    }
+
+    ElicitationRequest(final Object requestId, final JSONObject params) {
+        this.requestId = requestId;
         this.params = params == null ? new JSONObject() : params;
+    }
+
+    public Object requestId() { return requestId; }
+
+    public boolean isFormMode() {
+        return MODE_FORM.equals(mode()) || MODE_OPENAI_FORM.equals(mode()) || "openaiForm".equals(mode());
     }
 
     /** Name of the MCP server requesting input. */

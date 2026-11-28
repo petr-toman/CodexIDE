@@ -155,6 +155,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
 
         /** Shows {@code unifiedDiff}; null or empty means "no changes yet". */
         void setDiff(String unifiedDiff);
+        default void showLargeDiff() { setDiff(null); }
     }
 
     /**
@@ -178,7 +179,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private static final int MODE_CHAT = 0;
     private static final int MODE_CODE = 1;
     private static final int MODE_FULL_ACCESS = 2;
-    private static final int MODE_PLAN = 3;
+    private static final int MODE_PLAN = ChatModeHelp.PLAN;
 
     /** Approval selector entries; same choices as the new-conversation dialog. */
     private static final ApprovalPolicy[] APPROVAL_VALUES = { ApprovalPolicy.ON_REQUEST, ApprovalPolicy.NEVER, };
@@ -216,6 +217,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private int waitingRequests;
     private ThreadStatus latestThreadStatus;
     private String restoredIdeContext;
+    private String nextEditorContext;
     private final List<SubmissionCard> submissions = new ArrayList<>();
     private final class SubmissionCard {
         final OutgoingSubmission submission;
@@ -223,17 +225,25 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         boolean historyAttempted;
         final ChatBubble bubble;
         final SubmissionStatusPanel panel;
+        private OutgoingSubmission.State displayedState;
+        private boolean displayedReady;
         SubmissionCard(final OutgoingSubmission value, final ChatBubble bubble) {
             this.submission = value; this.bubble = bubble;
             panel = new SubmissionStatusPanel(history.getContent(), () -> checkSubmission(this), () -> restoreSubmission(this));
             panel.setQuietStyle(history.getInfoForeground(), history.getErrorForeground(), history.getSmallFont());
-            history.addComposite(panel, true);
+            history.addComposite(panel, false);
             refresh();
         }
         void refresh() {
             if (panel.isDisposed()) { return; }
-            panel.refresh(submission.state(), session.isConnected() && threadReady);
-            history.reflow(false); notifyStateChanged();
+            final OutgoingSubmission.State state = submission.state();
+            final boolean ready = state == OutgoingSubmission.State.UNKNOWN && session.isConnected() && threadReady;
+            if (state == displayedState && ready == displayedReady) { return; }
+            displayedState = state;
+            displayedReady = ready;
+            panel.refresh(state, ready);
+            history.reflowSoon(panel, false);
+            notifyStateChanged();
         }
     }
     /** Paperclip icon next to the send button; attaches a local file to the next message. */
@@ -365,8 +375,6 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private final List<String[]> cachedSkills = new ArrayList<String[]>();
     /** UI-thread only: cached apps as {id, name} pairs from app/list. */
     private final List<String[]> cachedApps = new ArrayList<String[]>();
-    /** UI-thread only: files chosen in the @-mention popup, as {absolute path, file name} pairs. */
-    private final List<String[]> cachedFileMentions = new ArrayList<String[]>();
     /** Root directory of the @-mention fuzzy file search (the thread's cwd), or null. */
     private volatile String fileSearchRoot;
     /** UI-thread only: index of the '@' of the mention token being completed, or -1. */
@@ -383,7 +391,9 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     /** UI-thread only: local attachment paths. The existing wire/persistence names stay unchanged. */
     private final List<String> attachedImages = new ArrayList<String>();
     /** UI-thread only: one user submission waiting for {@code thread/start}. */
+    private volatile boolean currentTurnAutoApprove;
     private String startupPendingMessage;
+    private QueuedMessage.Permissions startupPendingPermissions;
     private String startupPendingIdeContext;
     private final List<String> startupPendingImages = new ArrayList<String>();
     /** UI-thread only: the new-thread RPC is pending or can be retried after a failure. */
@@ -417,6 +427,9 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
      * ms.
      */
     private static final int DIFF_RENDER_THROTTLE_MS = 300;
+    private static final int MAX_DIFF_PREVIEW_CHARS = 256 * 1024;
+    private boolean diffTruncated;
+    private boolean fallbackDiffTruncated;
     /** UI-thread only: a coalesced Changes-tab render is scheduled and not yet executed. */
     private boolean diffRenderScheduled;
     /** UI-thread only: tokens sitting in the context window / window size (-1 = unknown). */
@@ -424,8 +437,16 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private long contextLimit = -1;
 
     /** UI-thread only: ThreadItem id -> bubble. */
-    private final Map<String, ThreadItem> receivedUserItems = new HashMap<>();
-    private final Map<String, ChatBubble> bubblesById = new HashMap<String, ChatBubble>();
+    private final LinkedHashMap<String, ThreadItem> receivedUserItems = new LinkedHashMap<>();
+    private String previousUserItem;
+    private static final int TRANSCRIPT_WINDOW = 160;
+    private final Map<String, ChatBubble> bubblesById = new LinkedHashMap<>();
+    private final Set<String> completedItems = new HashSet<>();
+    private final Set<String> archivedItemIds = new HashSet<>();
+    private final List<String> olderTranscript = new ArrayList<>();
+    private final java.util.Deque<ChatBubble> runtimeInfoBubbles = new java.util.ArrayDeque<>();
+    private String olderHistoryCursor;
+    private boolean loadingEarlier;
     /** UI-thread only: local user bubble awaiting its server-side item id. */
     private ChatBubble pendingUserBubble;
     /** UI-thread only: temporary first-message preview shown while thread/start is pending. */
@@ -457,6 +478,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private final Object deltaLock = new Object();
     private final Map<String, StringBuilder> pendingDeltas = new LinkedHashMap<String, StringBuilder>();
     private boolean flushScheduled;
+    private int pendingDeltaChars;
 
     public CodexChatComposite(final Composite parent, final CodexUiSession session) {
         this(parent, session, false);
@@ -511,6 +533,9 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         planTab.setControl(planPanel);
 
         topTabs.setSelection(conversationTab);
+        topTabs.addListener(SWT.Selection, event -> {
+            if (topTabs.getSelection() == changesTab) { renderDiff(); }
+        });
 
         final Composite inputArea = new Composite(sash, SWT.NONE);
         inputArea.setLayout(new GridLayout(1, false));
@@ -1068,8 +1093,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     }
 
     /** UI thread only: sandbox policy matching the selected mode ("Plan" maps to read-only). */
-    private SandboxPolicy sandboxForMode() {
-        switch (modeIndex) {
+    private static SandboxPolicy sandboxForMode(final int mode) {
+        switch (mode) {
         case MODE_CHAT:
         case MODE_PLAN:
             return SandboxPolicy.readOnly();
@@ -1110,9 +1135,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         diffViewer = viewer;
         changesTab.setControl(viewer.createControl(topTabs));
         diffText.dispose();
-        if (currentDiff != null && !currentDiff.isEmpty()) {
-            viewer.setDiff(currentDiff);
-        }
+        if (topTabs.getSelection() == changesTab) { renderDiff(); }
     }
 
     /**
@@ -1144,7 +1167,16 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     /** True when the approval selector is on "Auto-approve everything". */
     @Override
     public boolean isAutoApprove() {
-        return selectedApproval == ApprovalPolicy.NEVER;
+        return turnInProgress && currentTurnAutoApprove;
+    }
+
+    @Override
+    public boolean isAutoApprove(final String turnId) {
+        return turnId != null && turnId.equals(currentTurnId) && isAutoApprove();
+    }
+
+    private QueuedMessage.Permissions selectedPermissions() {
+        return new QueuedMessage.Permissions(modeIndex, selectedApproval);
     }
 
     /** Whether a turn is currently running. Callable from any thread. */
@@ -1162,6 +1194,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     public void onSessionDisconnected() {
         asyncExec(() -> {
             threadReady = false;
+            loadingEarlier = false;
+            updateOlderTranscriptLink();
             modelSettingsGeneration++; resolvedModelSettings = null; updateModelLabel();
             waitingRequests = 0;
             latestThreadStatus = null;
@@ -1194,14 +1228,14 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             updateConnectionUi();
             session.execute(() -> {
                 try {
-                    current.threads().resume(tid, null);
-                    final CodexThread stored = current.threads().read(tid, true);
+                    final ConversationViews.History restored = ConversationViews.resumeRecent(current, tid);
                     asyncExec(() -> {
                         if (current != session.client() || !session.isConnected()) { return; }
-                        reconcileHistory(stored);
+                        reconcileItems(restored.items());
+                        if (olderHistoryCursor == null && olderTranscript.isEmpty()) { setOlderHistoryCursor(restored.olderCursor()); }
                         threadReady = true;
                         refreshCliModelSettings();
-                        latestThreadStatus = stored == null ? null : stored.status();
+                        latestThreadStatus = restored.thread().status();
                         updateConnectionUi();
                         postInfo("Connection restored. Conversation reloaded; queued messages remain paused.");
                     });
@@ -1295,23 +1329,76 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
 
     private void reconcileHistory(final CodexThread stored) {
         if (stored == null) { return; }
+        final List<ThreadItem> items = new ArrayList<>();
         for (final Turn turn : stored.turns()) {
-            if (turn == null) { continue; }
-            for (final ThreadItem item : turn.items()) {
-                if (item == null || item.id() == null) { continue; }
-                boolean matched = false;
-                for (final SubmissionCard card : submissions) {
-                    if (card.itemId == null && card.submission.matches(item) && !bubblesById.containsKey(item.id())) {
-                        card.itemId = item.id(); card.submission.accepted(); card.refresh();
-                        bubblesById.put(item.id(), card.bubble); matched = true; break;
-                    }
-                }
-                if (!matched) {
-                    if (!bubblesById.containsKey(item.id())) { handleItemStarted(item); }
-                    handleItemCompleted(item);
-                }
+            if (turn != null) { items.addAll(turn.items()); }
+        }
+        reconcileItems(items);
+    }
+
+    private void reconcileItems(final List<ThreadItem> items) {
+        final var matches = findDeliveries(items);
+        int start = Math.max(0, items.size() - TRANSCRIPT_WINDOW);
+        for (int index = items.size() - 1; index >= start; index--) {
+            final ThreadItem item = items.get(index);
+            if (item != null && (completedItems.contains(item.id()) || archivedItemIds.contains(item.id()))) {
+                start = index + 1;
+                break;
             }
         }
+        for (final var entry : matches.entrySet()) {
+            finishMatchedDelivery(entry.getValue(), entry.getKey());
+        }
+        for (int index = start; index < items.size(); index++) {
+            final ThreadItem item = items.get(index);
+            if (item == null || item.id() == null || archivedItemIds.contains(item.id()) || completedItems.contains(item.id())) { continue; }
+            if (!bubblesById.containsKey(item.id())) {
+                if (item.isType("userMessage")) { rememberUserItem(item); }
+                bubblesById.put(item.id(), createBubbleFor(item, false));
+            }
+            handleItemCompleted(item);
+        }
+    }
+
+    private Map<String, SubmissionCard> findDeliveries(final List<ThreadItem> items) {
+        final Map<String, SubmissionCard> matches = new LinkedHashMap<>();
+        for (final SubmissionCard card : submissions) {
+            if (card.itemId != null) { continue; }
+            final ThreadItem item = card.submission.findInHistory(items);
+            if (item != null && !bubblesById.containsKey(item.id()) && !archivedItemIds.contains(item.id())) {
+                matches.putIfAbsent(item.id(), card);
+            }
+        }
+        return matches;
+    }
+
+    private void finishMatchedDelivery(final SubmissionCard card, final String id) {
+        card.itemId = id;
+        card.submission.accepted();
+        card.refresh();
+        bubblesById.put(id, card.bubble);
+        forgetDelivered(card);
+    }
+
+    private void rememberUserItem(final ThreadItem item) {
+        receivedUserItems.put(item.id(), item);
+        if (receivedUserItems.size() > TRANSCRIPT_WINDOW) { receivedUserItems.pollFirstEntry(); }
+        previousUserItem = item.id();
+    }
+
+    private void forgetDelivered(final SubmissionCard card) {
+        submissions.remove(card);
+        card.submission.releaseEarlierItems();
+        if (card.panel.isDisposed() || card.bubble.isDisposed()) { return; }
+        final Label status = new Label(history.getContent(), SWT.RIGHT);
+        status.setText("Accepted by Codex");
+        status.setFont(history.getSmallFont());
+        status.setForeground(history.getInfoForeground());
+        status.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        status.moveAbove(card.panel);
+        card.panel.dispose();
+        card.bubble.setData("deliveryFooter", status);
+        history.reflowSoon(null, false);
     }
 
     private void checkSubmission(final SubmissionCard card) {
@@ -1359,6 +1446,11 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         input.setText(card.submission.message.text());
         attachedImages.addAll(card.submission.message.images());
         restoredIdeContext = card.submission.message.ideContext();
+        final QueuedMessage.Permissions permissions = card.submission.message.permissions();
+        if (permissions != null) {
+            setMode(permissions.mode());
+            setApproval(permissions.approval() == ApprovalPolicy.NEVER ? 1 : 0);
+        }
         refreshAttachments();
         submissions.remove(card); card.panel.dispose();
         // The old bubble is superseded by its restored draft, not another submitted message.
@@ -1372,7 +1464,14 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         asyncExec(new Runnable() {
             @Override
             public void run() {
-                history.addBubble(ChatBubble.Kind.INFO, message, true);
+                runtimeInfoBubbles.addLast(history.addBubble(ChatBubble.Kind.INFO, message, false));
+                if (runtimeInfoBubbles.size() > 48) {
+                    final ChatBubble oldest = runtimeInfoBubbles.removeFirst();
+                    olderTranscript.add(ChatBubble.archivePreview(oldest.transcriptText()));
+                    oldest.dispose();
+                    updateOlderTranscriptLink();
+                }
+                history.reflowSoon(null, true);
             }
         });
     }
@@ -2126,6 +2225,21 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
 
         new MenuItem(menu, SWT.SEPARATOR);
 
+        final MenuItem context = new MenuItem(menu, SWT.PUSH);
+        context.setText("Preview editor context…");
+        context.setEnabled(contextProvider != null);
+        context.addListener(SWT.Selection, event -> {
+            final String snapshot = EclipseIDEContext.describe(true);
+            if (ContextPreviewDialog.confirm(getShell(), snapshot, "Use in next message")) {
+                nextEditorContext = snapshot;
+                updateModeHint();
+            }
+        });
+        final MenuItem mcp = new MenuItem(menu, SWT.PUSH);
+        mcp.setText("MCP diagnostics…");
+        mcp.addListener(SWT.Selection, event -> new McpDiagnosticsDialog(getShell(), session, threadId).open());
+        new MenuItem(menu, SWT.SEPARATOR);
+
         final MenuItem skills = new MenuItem(menu, SWT.CASCADE);
         skills.setText("Skills");
         final Menu skillsMenu = new Menu(skills);
@@ -2243,9 +2357,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             cancelFileMention();
             return;
         }
-        final String name = match.fileName();
-        rememberFileMention(name, absoluteMentionPath(match));
-        final String replacement = "@" + name + " ";
+        final File file = new File(absoluteMentionPath(match));
+        final String replacement = "@{" + file.toURI().toASCIIString() + "} ";
         final String updated = text.substring(0, start) + replacement + text.substring(caret);
         mentionTokenStart = -1;
         mentionPopup.hide();
@@ -2267,16 +2380,6 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             return path;
         }
         return new File(match.root(), path).getPath();
-    }
-
-    /** UI thread only: caches a chosen file as an {absolute path, name} mention entry, once. */
-    private void rememberFileMention(final String name, final String path) {
-        for (final String[] entry : cachedFileMentions) {
-            if (entry[0].equals(path) && entry[1].equals(name)) {
-                return;
-            }
-        }
-        cachedFileMentions.add(new String[] { path, name });
     }
 
     /** UI thread only: inserts a skill reference into the input text. */
@@ -2411,18 +2514,24 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         if (items == null) {
             return;
         }
-        for (final ThreadItem item : items) {
+        final int visibleStart = Math.max(0, items.size() - TRANSCRIPT_WINDOW);
+        final var matches = findDeliveries(items);
+        for (int index = 0; index < items.size(); index++) {
+            final ThreadItem item = items.get(index);
             if (item == null || item.id() == null) {
                 continue;
             }
-            if (item.isType("userMessage")) { receivedUserItems.put(item.id(), item); }
-            SubmissionCard savedCard = null;
-            for (final SubmissionCard card : submissions) {
-                if (card.itemId == null && card.submission.matches(item)) { savedCard = card; break; }
+            if (item.isType("userMessage")) { rememberUserItem(item); }
+            if (index < visibleStart) {
+                archivedItemIds.add(item.id());
+                olderTranscript.add(archivedItemText(item));
+                continue;
             }
+            completedItems.add(item.id());
+            final SubmissionCard savedCard = matches.get(item.id());
             if (savedCard != null) {
-                savedCard.itemId = item.id(); savedCard.submission.accepted(); savedCard.refresh();
-                bubblesById.put(item.id(), savedCard.bubble); continue;
+                finishMatchedDelivery(savedCard, item.id());
+                continue;
             }
             final ChatBubble bubble = createBubbleFor(item, false);
             if (bubble.kind() == ChatBubble.Kind.INFO) {
@@ -2430,7 +2539,84 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             }
             bubblesById.put(item.id(), bubble);
         }
+        updateOlderTranscriptLink();
         history.reflow(true);
+    }
+
+    private static String archivedItemText(final ThreadItem item) {
+        if (item.isType("agentMessage") || item.isType("userMessage")) {
+            return (item.isType("userMessage") ? "You" : "Codex") + "\n" + ChatBubble.archivePreview(messageText(item));
+        }
+        final String details = item.isType("commandExecution") ? item.raw().optString("aggregatedOutput", "") : "";
+        return describeItem(item) + (details.isEmpty() ? "" : "\n" + ChatBubble.archivePreview(details));
+    }
+
+    void setOlderHistoryCursor(final String cursor) {
+        olderHistoryCursor = cursor;
+        updateOlderTranscriptLink();
+    }
+
+    private void updateOlderTranscriptLink() {
+        history.showOlderTranscript(olderTranscript, olderHistoryCursor != null && !loadingEarlier ? this::loadOlderHistory : null);
+    }
+
+    private void loadOlderHistory() {
+        final String cursor = olderHistoryCursor;
+        final var client = session.client();
+        if (cursor == null || loadingEarlier || !session.isConnected()) { return; }
+        final String id = threadId;
+        loadingEarlier = true;
+        updateOlderTranscriptLink();
+        session.executeMetadata(() -> {
+            try {
+                final var page = client.threads().turnsList(id, 12, "desc", "full", cursor);
+                final List<ThreadItem> items = ConversationViews.chronologicalItems(page.data());
+                asyncExec(() -> {
+                    loadingEarlier = false;
+                    if (client != session.client()) { updateOlderTranscriptLink(); return; }
+                    final List<String> loaded = new ArrayList<>();
+                    for (final ThreadItem item : items) {
+                        if (item != null && item.id() != null && !bubblesById.containsKey(item.id()) && archivedItemIds.add(item.id())) {
+                            loaded.add(archivedItemText(item));
+                        }
+                    }
+                    olderTranscript.addAll(0, loaded);
+                    setOlderHistoryCursor(cursor.equals(page.nextCursor()) ? null : page.nextCursor());
+                });
+            } catch (final RuntimeException ex) {
+                asyncExec(() -> {
+                    loadingEarlier = false;
+                    updateOlderTranscriptLink();
+                    postInfo("Could not load earlier messages. Check the connection and try again.");
+                });
+            }
+        });
+    }
+
+    private void archiveCompletedBubbles() {
+        boolean changed = false;
+        final var iterator = bubblesById.entrySet().iterator();
+        while (bubblesById.size() > TRANSCRIPT_WINDOW && iterator.hasNext()) {
+            final var entry = iterator.next();
+            final String id = entry.getKey();
+            final ChatBubble bubble = entry.getValue();
+            if (!completedItems.contains(id) || submissions.stream().anyMatch(card -> card.bubble == bubble)) { continue; }
+            olderTranscript.add(ChatBubble.archivePreview(bubble.transcriptText()));
+            archivedItemIds.add(id);
+            completedItems.remove(id);
+            reasoningItemIds.remove(id);
+            commandOutputItemIds.remove(id);
+            planItemIds.remove(id);
+            final Object footer = bubble.getData("deliveryFooter");
+            if (footer instanceof Control control && !control.isDisposed()) { control.dispose(); }
+            bubble.dispose();
+            iterator.remove();
+            changed = true;
+        }
+        if (changed) {
+            updateOlderTranscriptLink();
+            history.reflowSoon(null, false);
+        }
     }
 
     /** UI thread only. */
@@ -2526,13 +2712,19 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             if (recovery != null) { for (int i = 0; i < recovery.size(); i++) {
                 final JSONObject value = recovery.optJSONObject(i); if (value == null) { continue; }
                 final OutgoingSubmission saved = OutgoingSubmission.fromJson(value);
-                ThreadItem confirmed = null;
-                for (final ThreadItem received : receivedUserItems.values()) { if (saved.matches(received)) { confirmed = received; break; } }
+                final ThreadItem confirmed = saved.findInHistory(receivedUserItems.values());
                 final ChatBubble bubble = confirmed == null ? history.addBubble(ChatBubble.Kind.USER, saved.message.text(), false) : bubblesById.get(confirmed.id());
-                if (confirmed != null) { saved.accepted(); }
+                if (confirmed != null) {
+                    if (bubble == null) { continue; }
+                    saved.accepted();
+                }
                 final SubmissionCard restored = new SubmissionCard(saved, bubble);
-                if (confirmed != null) { restored.itemId = confirmed.id(); }
-                submissions.add(restored);
+                if (confirmed != null) {
+                    restored.itemId = confirmed.id();
+                    forgetDelivered(restored);
+                } else {
+                    submissions.add(restored);
+                }
             } }
         }
         updateConnectionUi();
@@ -2599,7 +2791,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     }
 
     private void updateModeHint() {
-        modeHint.setText(ChatModeHelp.shortHint(modeIndex) + (turnInProgress ? " · applies to the next task" : ""));
+        modeHint.setText(ChatModeHelp.shortHint(modeIndex) + (turnInProgress ? " · applies to the next task" : "")
+                + (nextEditorContext == null ? "" : " · editor context selected"));
         modeHint.getParent().layout(true, true);
     }
 
@@ -2654,8 +2847,12 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
 
     /** UI thread only: leaves plan mode and asks the agent to implement the plan it proposed. */
     private void executePlan() {
+        final int executeMode = lastNonPlanMode;
+        if ((executeMode == MODE_FULL_ACCESS || selectedApproval == ApprovalPolicy.NEVER)
+                && !org.eclipse.jface.dialogs.MessageDialog.openQuestion(getShell(), "Execute plan",
+                        "Start implementation with " + new QueuedMessage.Permissions(executeMode, selectedApproval).label() + "?")) { return; }
         showExecutePlanBar(false);
-        setMode(lastNonPlanMode);
+        setMode(executeMode);
         sendText("Exit plan mode and implement the plan above. Follow the steps in order and keep the plan updated with the plan tool (update_plan).");
     }
 
@@ -2681,6 +2878,18 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     // Sending / steering / interrupting (UI thread -> session executor)
     // ------------------------------------------------------------------
 
+    private String contextFor(final String message) {
+        if (nextEditorContext != null) {
+            final String snapshot = nextEditorContext;
+            nextEditorContext = null;
+            updateModeHint();
+            return snapshot;
+        }
+        if (restoredIdeContext != null) { return restoredIdeContext; }
+        if (contextProvider == null || message.contains("\n\nIDE context (Eclipse):\n")) { return null; }
+        return contextProvider.ideContext();
+    }
+
     private void sendFromInput() {
         if (threadStartFailed) {
             retryThreadStart();
@@ -2696,7 +2905,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             return;
         }
         input.setText("");
-        final String context = restoredIdeContext != null ? restoredIdeContext : contextProvider == null ? null : contextProvider.ideContext();
+        final String context = contextFor(message);
         restoredIdeContext = null;
         sendText(message, context);
     }
@@ -2721,8 +2930,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             queueStartupSubmission(message);
             return;
         }
-        final String context = restoredIdeContext != null ? restoredIdeContext : contextProvider == null ? null : contextProvider.ideContext();
-        final QueuedMessage queued = new QueuedMessage(message, context, attachedImages);
+        final String context = contextFor(message);
+        final QueuedMessage queued = new QueuedMessage(message, context, attachedImages, selectedPermissions());
         restoredIdeContext = null;
         attachedImages.clear();
         input.setText("");
@@ -2737,8 +2946,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
      *
      * <p>
      * Because {@code turnInProgress} is false here, {@link #sendText} starts a real turn instead of
-     * steering the running one. The selectors (model, effort, approvals, plan mode) are read by
-     * {@code sendText} at that moment, not when the message was queued.
+     * steering the running one. Permissions are fixed when the draft enters the queue.
      */
     private void sendQueuedIfReady() {
         if (!session.isConnected() || !threadReady || hasUncertainSubmission() || threadId == null || turnInProgress || queuePanel.isPaused() || startupPendingMessage != null || queuePanel.isEmpty()) {
@@ -2748,7 +2956,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         if (next == null) {
             return;
         }
-        sendText(next.text(), next.ideContext(), next.images());
+        sendText(next.text(), next.ideContext(), next.images(), next.permissions());
     }
 
     /**
@@ -2800,7 +3008,9 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             return;
         }
         startupPendingMessage = message;
-        startupPendingIdeContext = contextProvider == null ? null : contextProvider.ideContext();
+        if (startupPendingPermissions == null) { startupPendingPermissions = selectedPermissions(); }
+        startupPendingIdeContext = contextFor(message);
+        restoredIdeContext = null;
         startupPendingImages.addAll(attachedImages);
         attachedImages.clear();
         input.setText("");
@@ -2820,7 +3030,9 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         startupPendingMessage = null;
         startupPendingIdeContext = null;
         startupPendingImages.clear();
-        sendText(message, ideContext, images);
+        final QueuedMessage.Permissions permissions = startupPendingPermissions;
+        startupPendingPermissions = null;
+        sendText(message, ideContext, images, permissions);
     }
 
     /** UI thread only: restores the queued submission and exposes the existing button as Retry. */
@@ -2861,6 +3073,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         if (retryShouldSendDraft && (!restoredDraft.isEmpty() || !attachedImages.isEmpty())) {
             queueStartupSubmission(restoredDraft);
         }
+        if (startupPendingMessage == null) { startupPendingPermissions = null; }
         retryShouldSendDraft = false;
         startNewThread(retryStartParams, retryInitialMessage, retryPlanMode, retryOnThreadStarted);
     }
@@ -2891,23 +3104,29 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
 
     /** UI thread only: starts a turn with an explicit attachment snapshot. */
     private void sendText(final String message, final String ideContext, final List<String> images) {
+        sendText(message, ideContext, images, selectedPermissions());
+    }
+
+    private void sendText(final String message, final String ideContext, final List<String> images,
+            final QueuedMessage.Permissions permissions) {
         if (threadId == null || message.isEmpty() && images.isEmpty()) {
             return;
         }
         if (!session.isConnected() || !threadReady || hasUncertainSubmission()) {
             pauseQueue("connection not ready");
-            queuePanel.add(new QueuedMessage(message, ideContext, images));
+            queuePanel.add(new QueuedMessage(message, ideContext, images, permissions));
             queuePanel.setPaused(true, "connection not ready");
             return;
         }
         final String bubbleText = message.isEmpty() ? "📎 (attachment)" : message;
         removeStartupPreview();
-        pendingUserBubble = history.addBubble(ChatBubble.Kind.USER, bubbleText, true);
+        pendingUserBubble = history.addBubble(ChatBubble.Kind.USER, bubbleText, false);
+        history.reflowSoon(null, true);
         showExecutePlanBar(false);
         session.refreshRateLimits();
 
         final boolean steer = turnInProgress && currentTurnId != null;
-        final boolean plan = planMode && !steer;
+        final boolean plan = permissions.mode() == MODE_PLAN && !steer;
         final String model = selectedModelId;
         final ReasoningEffort effort = selectedEffort;
         final int settingsGeneration = modelSettingsGeneration;
@@ -2930,18 +3149,20 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         final JSONArray wireArray = new JSONArray();
         for (final InputItem item : wireItems) { wireArray.add(item.toJson()); }
         final SubmissionCard card = new SubmissionCard(new OutgoingSubmission(
-                new QueuedMessage(message, ideContext, images), wireArray, bubblesById.keySet()), pendingUserBubble);
+                new QueuedMessage(message, ideContext, images, permissions), wireArray, receivedUserItems.keySet(),
+                previousUserItem), pendingUserBubble);
         submissions.add(card);
         updateConnectionUi(); notifyStateChanged();
         // Local sandbox policy; external MCP operations have their own approval boundary.
         // Apply the local sandbox/approval policy selected for this turn.
-        final SandboxPolicy sandbox = plan ? SandboxPolicy.readOnly() : sandboxForMode();
-        final ApprovalPolicy approval = plan ? ApprovalPolicy.NEVER : selectedApproval;
+        final SandboxPolicy sandbox = plan ? SandboxPolicy.readOnly() : sandboxForMode(permissions.mode());
+        final ApprovalPolicy approval = plan ? ApprovalPolicy.NEVER : permissions.approval();
         final JSONObject outputSchema = steer ? null : nextTurnOutputSchema;
         if (!steer) {
             nextTurnOutputSchema = null;
             currentTurnHasStructuredVerdict = CodeAnalysisReporter.isVerdictSchema(outputSchema);
             currentTurnIsPlan = plan;
+            currentTurnAutoApprove = !plan && approval == ApprovalPolicy.NEVER;
             setTurnInProgressOnUi(true);
         }
         session.execute(new Runnable() {
@@ -3056,10 +3277,19 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             if (atBoundary && (c == '$' || c == '@')) {
                 final boolean skill = c == '$';
                 final int nameIndex = skill ? 0 : 1;
-                String[] match = longestNameMatch(message, i + 1, skill ? cachedSkills : cachedApps, nameIndex);
-                if (!skill && match == null) {
-                    match = longestNameMatch(message, i + 1, cachedFileMentions, nameIndex);
+                if (!skill && message.startsWith("@{file:", i)) {
+                    final int end = message.indexOf('}', i + 2);
+                    if (end > i) {
+                        final File file = fileReference(message.substring(i + 2, end));
+                        if (file != null) {
+                            flushText(text, items);
+                            items.add(InputItem.mention(file.getName(), file.getPath()));
+                            i = end + 1;
+                            continue;
+                        }
+                    }
                 }
+                final String[] match = longestNameMatch(message, i + 1, skill ? cachedSkills : cachedApps, nameIndex);
                 if (match != null) {
                     flushText(text, items);
                     if (skill) {
@@ -3075,6 +3305,14 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             i++;
         }
         flushText(text, items);
+    }
+
+    private static File fileReference(final String uri) {
+        try {
+            return new File(java.net.URI.create(uri));
+        } catch (final IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     /**
@@ -3151,17 +3389,27 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         updateModeHint();
         // A completed turn is authoritative even if an idle notification is delayed.
         if (!inProgress) { latestThreadStatus = null; }
-        if (!inProgress) { stopWhenTurnStarts = false; }
+        if (!inProgress) {
+            stopWhenTurnStarts = false;
+            currentTurnAutoApprove = false;
+        }
         if (inProgress) {
             // Both diff sources restart with the turn; the tab keeps showing the previous
             // turn's diff until the new turn reports changes.
             serverTurnDiffReceived = false;
             fileChangeDiffsByItemId.clear();
+            fallbackDiffTruncated = false;
             if (turnStateListener != null) {
                 turnStateListener.turnStarted();
             }
         } else {
             currentTurnId = null;
+            for (final SubmissionCard card : List.copyOf(submissions)) {
+                if (card.submission.state() == OutgoingSubmission.State.ACCEPTED) {
+                    card.refresh();
+                    forgetDelivered(card);
+                }
+            }
             sendStartupPendingIfReady();
             // The startup submission keeps priority: when it fires it re-enters this method with
             // inProgress=true, so the queue drain below simply finds a turn running and waits.
@@ -3200,9 +3448,11 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
 
     /** UI thread only: sets the Changes tab content (label now, rendering coalesced). */
     private void applyDiff(final String diff) {
-        currentDiff = diff;
+        diffTruncated = diff != null && diff.length() > MAX_DIFF_PREVIEW_CHARS;
+        currentDiff = diffTruncated ? diff.substring(0, MAX_DIFF_PREVIEW_CHARS) : diff;
         final boolean any = diff != null && !diff.isEmpty();
-        changesTab.setText(any ? "Changes ●" : "Changes");
+        changesTab.setText(diffTruncated ? "Changes (large)" : any ? "Changes ●" : "Changes");
+        if (topTabs.getSelection() != changesTab) { return; }
         // The rendering (styling the whole diff, or rebuilding the compare viewer) is coalesced:
         // the scheduled run picks up whatever currentDiff holds by then.
         if (diffRenderScheduled) {
@@ -3213,9 +3463,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             @Override
             public void run() {
                 diffRenderScheduled = false;
-                if (!isDisposed()) {
-                    renderDiff();
-                }
+                if (!isDisposed() && topTabs.getSelection() == changesTab) { renderDiff(); }
             }
         });
     }
@@ -3226,7 +3474,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
      * {@code turn/diff/updated} aggregate for the turn.
      */
     private void recordFileChangeDiff(final ThreadItem item) {
-        if (serverTurnDiffReceived || !"completed".equals(item.status())) {
+        if (serverTurnDiffReceived || fallbackDiffTruncated || !"completed".equals(item.status())) {
             return;
         }
         final JSONArray changes = item.raw().optJSONArray("changes");
@@ -3247,7 +3495,9 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                 itemDiff.append("--- a/").append(path).append('\n');
                 itemDiff.append("+++ b/").append(path).append('\n');
             }
-            itemDiff.append(diff);
+            final int room = MAX_DIFF_PREVIEW_CHARS + 1 - itemDiff.length();
+            itemDiff.append(diff, 0, Math.min(diff.length(), Math.max(0, room)));
+            if (itemDiff.length() > MAX_DIFF_PREVIEW_CHARS) { break; }
             if (!diff.endsWith("\n")) {
                 itemDiff.append('\n');
             }
@@ -3258,7 +3508,13 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         fileChangeDiffsByItemId.put(item.id(), itemDiff.toString());
         final StringBuilder aggregate = new StringBuilder();
         for (final String diff : fileChangeDiffsByItemId.values()) {
-            aggregate.append(diff);
+            final int room = MAX_DIFF_PREVIEW_CHARS + 1 - aggregate.length();
+            aggregate.append(diff, 0, Math.min(diff.length(), room));
+            if (aggregate.length() > MAX_DIFF_PREVIEW_CHARS) {
+                fallbackDiffTruncated = true;
+                fileChangeDiffsByItemId.clear();
+                break;
+            }
         }
         applyDiff(aggregate.toString());
     }
@@ -3268,10 +3524,11 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         final String diff = currentDiff;
         final boolean any = diff != null && !diff.isEmpty();
         if (diffViewer != null) {
-            diffViewer.setDiff(any ? diff : null);
+            if (diffTruncated) { diffViewer.showLargeDiff(); }
+            else { diffViewer.setDiff(any ? diff : null); }
         } else if (!diffText.isDisposed()) {
-            diffText.setText(any ? diff : "");
-            if (any) {
+            diffText.setText(any ? diff + (diffTruncated ? "\n[Preview truncated. Open Git diff for the full changes.]" : "") : "");
+            if (any && !diffTruncated) {
                 applyDiffColors(diff);
             }
         }
@@ -3530,17 +3787,19 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     // ------------------------------------------------------------------
 
     void handleItemStarted(final ThreadItem item) {
-        if (item == null || item.id() == null || bubblesById.containsKey(item.id())) {
+        if (item == null || item.id() == null || archivedItemIds.contains(item.id()) || bubblesById.containsKey(item.id())) {
             return;
         }
         if (item.isType("userMessage")) {
-            receivedUserItems.put(item.id(), item);
+            rememberUserItem(item);
             for (final SubmissionCard card : submissions) {
                 if (card.itemId == null && card.submission.matches(item) && !bubblesById.containsKey(item.id())) {
                     card.itemId = item.id(); card.submission.accepted(); card.refresh();
                     bubblesById.put(item.id(), card.bubble);
                     pendingUserBubble = null;
-                    updateConnectionUi(); return;
+                    forgetDelivered(card);
+                    updateConnectionUi();
+                    return;
                 }
             }
         }
@@ -3556,20 +3815,23 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             planPanel.clearDocument();
             planTab.setText(planPanel.hasContent() ? "Plan ●" : "Plan");
         }
-        bubblesById.put(item.id(), createBubbleFor(item, true));
+        bubblesById.put(item.id(), createBubbleFor(item, false));
+        history.reflowSoon(null, true);
     }
 
     void handleItemCompleted(final ThreadItem item) {
-        if (item == null || item.id() == null) {
+        if (item == null || item.id() == null || archivedItemIds.contains(item.id())) {
             return;
         }
+        completedItems.add(item.id());
         if (item.isType("fileChange")) { recordFileChangeDiff(item); }
         if (item.isType("userMessage") && !bubblesById.containsKey(item.id())) { handleItemStarted(item); }
 
         ChatBubble bubble = bubblesById.get(item.id());
         if (bubble == null) {
-            bubble = createBubbleFor(item, true);
+            bubble = createBubbleFor(item, false);
             bubblesById.put(item.id(), bubble);
+            history.reflowSoon(null, true);
         }
         if (bubble.kind() == ChatBubble.Kind.AGENT) {
             if (item.text() != null) {
@@ -3591,7 +3853,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             }
             bubble.setInfoStatus(humanStatus(item.status()));
         }
-        history.reflow(true);
+        history.reflowSoon(bubble, true);
+        archiveCompletedBubbles();
     }
 
     private ChatBubble createBubbleFor(final ThreadItem item, boolean reflow) {
@@ -3717,12 +3980,19 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             return;
         }
         synchronized (deltaLock) {
+            if (pendingDeltaChars >= 4 * ChatBubble.MAX_PREVIEW_CHARS || pendingDeltas.size() >= 128 && !pendingDeltas.containsKey(itemId)) { return; }
             StringBuilder pending = pendingDeltas.get(itemId);
             if (pending == null) {
                 pending = new StringBuilder();
                 pendingDeltas.put(itemId, pending);
             }
-            pending.append(delta);
+            final int room = Math.min(ChatBubble.MAX_PREVIEW_CHARS - pending.length(),
+                    4 * ChatBubble.MAX_PREVIEW_CHARS - pendingDeltaChars);
+            if (room > 0) {
+                final int accepted = Math.min(room, delta.length());
+                pending.append(delta, 0, accepted);
+                pendingDeltaChars += accepted;
+            }
             if (flushScheduled) {
                 return;
             }
@@ -3746,6 +4016,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             }
             batch = new LinkedHashMap<String, StringBuilder>(pendingDeltas);
             pendingDeltas.clear();
+            pendingDeltaChars = 0;
         }
         // Structural changes (a bubble or its stream widget was created) need a full layout;
         // otherwise the reflows are coalesced and limited to the bubbles that actually grew.
@@ -3753,6 +4024,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         boolean structural = false;
         for (final Map.Entry<String, StringBuilder> entry : batch.entrySet()) {
             final String itemId = entry.getKey();
+            if (archivedItemIds.contains(itemId)) { continue; }
             final String deltaText = entry.getValue().toString();
             final boolean isReasoning = reasoningItemIds.contains(itemId);
             final boolean isCommandOutput = commandOutputItemIds.contains(itemId);

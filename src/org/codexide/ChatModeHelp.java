@@ -2,6 +2,7 @@ package org.codexide;
 
 /** Presentation only. Indices and wire permissions remain compatible with saved conversations. */
 final class ChatModeHelp {
+    static final int PLAN = 3;
     static final String[] LABELS = { "Chat", "Code", "Agent (Full Access)", "Plan" };
     static final String[] DESCRIPTIONS = {
         "Ask questions, explain code and explore files. Local commands start in a read-only sandbox.",

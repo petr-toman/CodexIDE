@@ -30,8 +30,13 @@ public final class ThreadApi {
     }
 
     public CodexThread resume(final String threadId, final ThreadStartParams overrides) {
+        return resume(threadId, overrides, false);
+    }
+
+    public CodexThread resume(final String threadId, final ThreadStartParams overrides, final boolean excludeTurns) {
         final JSONObject params = overrides == null ? new JSONObject() : overrides.toJson();
         params.put("threadId", threadId);
+        if (excludeTurns) { params.put("excludeTurns", true); }
         final JSONObject result = peer.call("thread/resume", params);
         return CodexThread.fromJson(result.optJSONObject("thread"));
     }

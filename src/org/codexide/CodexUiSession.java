@@ -382,7 +382,7 @@ public final class CodexUiSession {
             message.append(" elapsed=").append(elapsedMillis).append(" ms");
         }
         if (failureReason != null && !failureReason.isEmpty()) {
-            message.append(" failureReason=").append(failureReason);
+            message.append(" failureReasonPresent=true");
         }
         CodexPlugin.log(IStatus.INFO, message.toString(), null);
     }

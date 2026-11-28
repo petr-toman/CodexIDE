@@ -1,5 +1,6 @@
 package org.codexide;
 
+import java.net.URI;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -16,6 +17,7 @@ import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IEditorReference;
+import org.eclipse.ui.IURIEditorInput;
 import org.eclipse.ui.IWorkbenchPage;
 import org.eclipse.ui.IWorkbenchWindow;
 import org.eclipse.ui.PartInitException;
@@ -65,6 +67,20 @@ public final class EclipseIDEContext {
      *         {@code false} otherwise (caller should fall back to another handler).
      */
     public static boolean openWorkspaceFile(final String target) {
+        if (target != null && target.regionMatches(true, 0, "adt:", 0, 4)) {
+            final IWorkbenchPage page = activePage();
+            if (page == null) { return false; }
+            final String uri = adtObjectTarget(target);
+            for (final IEditorReference reference : page.getEditorReferences()) {
+                final IEditorPart editor = reference.getEditor(false);
+                if (editor != null && uri != null && uri.equals(adtUri(editor.getEditorInput()))) {
+                    page.activate(editor);
+                    revealLine(editor, adtLineNumber(target));
+                    return true;
+                }
+            }
+            return false;
+        }
         final IFile file = resolveWorkspaceFile(target);
         if (file == null || !file.exists()) {
             return false;
@@ -97,16 +113,16 @@ public final class EclipseIDEContext {
             return -1;
         }
         final Matcher matcher = LINE_SUFFIX.matcher(target);
-        return matcher.find() ? Integer.parseInt(matcher.group(1)) : -1;
+        if (!matcher.find()) { return -1; }
+        try { return Integer.parseInt(matcher.group(1)); }
+        catch (final NumberFormatException ex) { return -1; }
     }
 
     /** Selects and reveals {@code line} (1-based) in a text editor; no-op otherwise. */
     private static void revealLine(final IEditorPart editor, final int line) {
-        if (line <= 0 || !(editor instanceof ITextEditor)) {
-            return;
-        }
-        final ITextEditor textEditor = (ITextEditor) editor;
-        if (textEditor.getDocumentProvider() == null) {
+        if (line <= 0) { return; }
+        final ITextEditor textEditor = editor.getAdapter(ITextEditor.class);
+        if (textEditor == null || textEditor.getDocumentProvider() == null) {
             return;
         }
         final IDocument document =
@@ -161,6 +177,10 @@ public final class EclipseIDEContext {
      * open or the workbench is unavailable.
      */
     public static String describe() {
+        return describe(false);
+    }
+
+    static String describe(final boolean includeSource) {
         final StringBuilder out = new StringBuilder();
         out.append("IDE context (Eclipse):\n");
         final String workspace = workspacePath();
@@ -171,6 +191,7 @@ public final class EclipseIDEContext {
         final IEditorPart activeEditor = page == null ? null : page.getActiveEditor();
         appendActiveEditor(out, activeEditor);
         appendOpenEditors(out, page, activeEditor);
+        if (includeSource && activeEditor != null) { appendEditorSource(out, activeEditor); }
         return out.toString();
     }
 
@@ -208,8 +229,76 @@ public final class EclipseIDEContext {
             }
         } else {
             out.append("- Active editor: ").append(activeEditor.getTitle()).append('\n');
+            final IEditorInput editorInput = activeEditor.getEditorInput();
+            final IProject project = editorInput.getAdapter(IProject.class);
+            if (project != null) { out.append("- Project: ").append(project.getName()).append('\n'); }
+            final String object = adtUri(editorInput);
+            if (object != null) {
+                final URI uri = URI.create(object);
+                if (uri.getAuthority() != null) { out.append("- SAP destination: ").append(uri.getAuthority()).append('\n'); }
+                out.append("- ADT object URI: ").append(object).append('\n');
+            }
         }
         appendCursor(out, activeEditor);
+    }
+
+    static boolean isAdtEditor(final IEditorPart editor) {
+        return editor.getSite().getId().startsWith("com.sap.adt.")
+                || adtUri(editor.getEditorInput()) != null;
+    }
+
+    private static String adtUri(final IEditorInput input) {
+        final URI uri = input instanceof IURIEditorInput uriInput ? uriInput.getURI() : input.getAdapter(URI.class);
+        return uri == null ? null : adtObjectTarget(uri.toASCIIString());
+    }
+
+    private static String adtObjectTarget(final String value) {
+        try {
+            final URI uri = URI.create(stripLineNumber(value));
+            if (!"adt".equalsIgnoreCase(uri.getScheme()) || uri.getAuthority() == null
+                    || uri.getAuthority().contains("@") || uri.getRawQuery() != null) { return null; }
+            final String target = uri.toASCIIString();
+            return uri.getRawFragment() == null ? target : target.substring(0, target.indexOf('#'));
+        } catch (final IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private static int adtLineNumber(final String target) {
+        final int start = target.indexOf("#start=");
+        if (start < 0) { return lineNumber(target); }
+        final int end = target.indexOf(',', start);
+        if (end < 0) { return -1; }
+        try { return Integer.parseInt(target.substring(start + "#start=".length(), end)); }
+        catch (final NumberFormatException ex) { return -1; }
+    }
+
+    static String adtNavigationTarget(final String value) {
+        final String object = adtObjectTarget(value);
+        if (object == null) { return null; }
+        if (value.indexOf('#') > 0) { return value; }
+        final int line = adtLineNumber(value);
+        return line > 0 ? object + "#start=" + line + ",0" : object;
+    }
+
+    private static void appendEditorSource(final StringBuilder out, final IEditorPart activeEditor) {
+        final ITextEditor editor = activeEditor.getAdapter(ITextEditor.class);
+        if (editor == null || editor.getSelectionProvider() == null) { return; }
+        final ISelection selection = editor.getSelectionProvider().getSelection();
+        if (selection instanceof ITextSelection selected && selected.getLength() > 0) {
+            appendExcerpt(out, "Current editor selection", selected.getText());
+        } else if (editor.isDirty() && editor.getDocumentProvider() != null) {
+            final IDocument document = editor.getDocumentProvider().getDocument(editor.getEditorInput());
+            if (document != null) { appendExcerpt(out, "Unsaved editor buffer", document.get()); }
+        }
+    }
+
+    private static void appendExcerpt(final StringBuilder out, final String label, final String source) {
+        if (source == null) { return; }
+        final int limit = 16 * 1024;
+        out.append("\n").append(label).append(":\n").append(source, 0, Math.min(source.length(), limit));
+        if (source.length() > limit) { out.append("\n[Editor excerpt truncated at 16,384 characters]"); }
+        out.append('\n');
     }
 
     private static void appendCursor(final StringBuilder out, final IEditorPart activeEditor) {

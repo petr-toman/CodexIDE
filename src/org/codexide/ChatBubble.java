@@ -39,6 +39,9 @@ final class ChatBubble extends Composite {
     }
 
     private static final int CORNER_RADIUS = 10;
+    static final int MAX_PREVIEW_CHARS = 64 * 1024;
+    private static final int MAX_FORMATTED_CHARS = 16 * 1024;
+    private static final String TRUNCATED = "\n[Preview truncated; the full conversation is retained by Codex CLI.]";
 
     /** Streamed appends re-render at most every this many ms (the parse is quadratic otherwise). */
     private static final int RENDER_THROTTLE_MS = 100;
@@ -67,6 +70,8 @@ final class ChatBubble extends Composite {
     private String infoStatus;
     /** UI thread only: a throttled {@link #renderText()} is scheduled and not yet executed. */
     private boolean renderPending;
+    private boolean messageTruncated;
+    private int plainRenderedLength;
 
     ChatBubble(final Composite parent, final ChatHistoryPanel panel, final BubbleFonts fonts, final Kind kind, final String initialText) {
         super(parent, SWT.NONE);
@@ -141,11 +146,14 @@ final class ChatBubble extends Composite {
             if (text.length() == 0) { return; }
             final org.eclipse.swt.dnd.Clipboard clipboard = new org.eclipse.swt.dnd.Clipboard(getDisplay());
             try {
-                clipboard.setContents(new Object[] { text.toString() },
+                clipboard.setContents(new Object[] { text.toString() + (messageTruncated ? TRUNCATED : "") },
                         new org.eclipse.swt.dnd.Transfer[] { org.eclipse.swt.dnd.TextTransfer.getInstance() });
             } finally { clipboard.dispose(); }
         });
-        textWidget = new StyledText(this, SWT.WRAP | SWT.READ_ONLY);
+        textWidget = new StyledText(this, SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
+        textWidget.setWordWrap(true);
+        textWidget.getVerticalBar().setVisible(false);
+        textWidget.getHorizontalBar().setVisible(false);
         // Same opt-out for the StyledText, which the theme engine styles as well.
         textWidget.setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
         textWidget.setBackground(background);
@@ -169,7 +177,9 @@ final class ChatBubble extends Composite {
                 // drop the line-number suffix.
                 if (!EclipseIDEContext.openWorkspaceFile(url)) {
                     final boolean webUrl = url.startsWith("http://") || url.startsWith("https://");
-                    Program.launch(webUrl ? url : EclipseIDEContext.stripLineNumber(url));
+                    final String target = url.regionMatches(true, 0, "adt:", 0, 4)
+                            ? EclipseIDEContext.adtNavigationTarget(url) : webUrl ? url : EclipseIDEContext.stripLineNumber(url);
+                    if (target != null) { Program.launch(target); }
                 }
             }
         });
@@ -181,7 +191,8 @@ final class ChatBubble extends Composite {
             }
         });
         if (initialText != null && !initialText.isEmpty()) {
-            text.append(initialText);
+            text.append(initialText, 0, Math.min(MAX_PREVIEW_CHARS, initialText.length()));
+            messageTruncated = initialText.length() > MAX_PREVIEW_CHARS;
             renderText();
         }
     }
@@ -194,7 +205,7 @@ final class ChatBubble extends Composite {
         setLayout(layout);
         setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
         setBackground(panel.getInfoBackground());
-        infoDescription = description == null ? "" : description;
+        infoDescription = description == null ? "" : preview(description);
         infoHeader = new Composite(this, SWT.NONE);
         infoHeader.setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
         infoHeader.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
@@ -252,6 +263,27 @@ final class ChatBubble extends Composite {
         final UserMessageDisplay display = kind == Kind.USER ? UserMessageDisplay.split(text.toString())
                 : new UserMessageDisplay(text.toString(), null);
         updateContext(display.context());
+        final boolean large = needsPlainPreview(display.body());
+        final GridData layout = (GridData) textWidget.getLayoutData();
+        final int height = large ? 300 : SWT.DEFAULT;
+        if (layout.heightHint != height) {
+            layout.heightHint = height;
+            textWidget.setWordWrap(!large);
+            textWidget.getVerticalBar().setVisible(large);
+            textWidget.getHorizontalBar().setVisible(large);
+        }
+        if (large) {
+            if (plainRenderedLength > 0 && !messageTruncated && display.body().length() >= plainRenderedLength) {
+                if (display.body().length() > plainRenderedLength) {
+                    textWidget.append(display.body().substring(plainRenderedLength));
+                }
+            } else {
+                textWidget.setText(display.body() + (messageTruncated ? TRUNCATED : ""));
+            }
+            plainRenderedLength = display.body().length();
+            return;
+        }
+        plainRenderedLength = 0;
         final MarkdownText parsed = MarkdownText.parse(display.body());
         textWidget.setText(parsed.displayText());
         final List<MarkdownText.Run> runs = parsed.runs();
@@ -358,7 +390,10 @@ final class ChatBubble extends Composite {
         if (textWidget == null || textWidget.isDisposed() || delta == null || delta.isEmpty()) {
             return;
         }
-        text.append(delta);
+        final int remaining = MAX_PREVIEW_CHARS - text.length();
+        if (messageTruncated) { return; }
+        if (delta.length() > remaining) { messageTruncated = true; }
+        if (remaining > 0) { text.append(delta, 0, Math.min(remaining, delta.length())); }
         scheduleRender();
     }
 
@@ -394,9 +429,12 @@ final class ChatBubble extends Composite {
         if (textWidget == null || textWidget.isDisposed() || finalText == null) {
             return;
         }
-        if (!finalText.contentEquals(text)) {
+        final int length = Math.min(MAX_PREVIEW_CHARS, finalText.length());
+        if (!finalText.contentEquals(text) || messageTruncated) {
             text.setLength(0);
-            text.append(finalText);
+            text.append(finalText, 0, length);
+            messageTruncated = finalText.length() > length;
+            plainRenderedLength = 0;
         } else if (!renderPending) {
             return;
         }
@@ -410,11 +448,38 @@ final class ChatBubble extends Composite {
         if (infoLabel == null || infoLabel.isDisposed() || text == null) {
             return;
         }
-        infoDescription = text;
+        infoDescription = preview(text);
         refreshInfoLabel();
     }
 
     /** Appends a status suffix to an INFO line (e.g. "done"). */
+    static boolean needsPlainPreview(final String value) {
+        if (value.length() > MAX_FORMATTED_CHARS) { return true; }
+        int column = 0;
+        for (int index = 0; index < value.length(); index++) {
+            if (value.charAt(index) == '\n') { column = 0; }
+            else if (++column > 2048) { return true; }
+        }
+        return false;
+    }
+
+    static String preview(final String value) {
+        return value.length() <= MAX_PREVIEW_CHARS ? value : value.substring(0, MAX_PREVIEW_CHARS) + TRUNCATED;
+    }
+
+    static String archivePreview(final String value) {
+        final int limit = 8 * 1024;
+        return value.length() <= limit ? value : value.substring(0, limit) + TRUNCATED;
+    }
+
+    String transcriptText() {
+        if (kind != Kind.INFO) {
+            return (kind == Kind.USER ? "You" : "Codex") + "\n" + text + (messageTruncated ? TRUNCATED : "");
+        }
+        final String detail = commandOutput ? commandText.text() : infoStreamText.toString();
+        return infoDescription + (detail.isEmpty() ? "" : "\n" + detail);
+    }
+
     void setInfoStatus(final String status) {
         infoStatus = status;
         refreshInfoLabel();

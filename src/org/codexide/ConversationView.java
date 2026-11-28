@@ -1,11 +1,7 @@
 package org.codexide;
 
-import java.util.List;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 
 import org.codexide.codex.model.CodexThread;
-import org.codexide.codex.model.ThreadItem;
 import org.codexide.codex.model.ThreadStartParams;
 import org.codexide.json.JSONObject;
 import org.eclipse.core.runtime.IStatus;
@@ -146,6 +142,7 @@ public final class ConversationView extends ViewPart {
             }
             if (payload.thread != null) {
                 chat.bindThread(payload.thread, payload.items);
+                chat.setOlderHistoryCursor(payload.olderCursor);
                 chat.restoreChoices(readState("chat.thread." + payload.thread.id()));
             } else {
                 if (payload.outputSchema != null) {
@@ -250,23 +247,17 @@ public final class ConversationView extends ViewPart {
         whenConnected(new Runnable() {
             @Override
             public void run() {
-                ConversationViews.resumeThread(savedThreadId, new BiConsumer<CodexThread, List<ThreadItem>>() {
-                    @Override
-                    public void accept(final CodexThread thread, final List<ThreadItem> items) {
-                        if (!chat.isDisposed()) {
-                            chat.bindThread(thread, items);
-                            chat.restoreChoices(restoredChoices != null ? restoredChoices : readState("chat.thread." + thread.id()));
-                        }
-                    }
-                }, new Consumer<Exception>() {
-                    @Override
-                    public void accept(final Exception error) {
-                        if (!chat.isDisposed()) {
-                            chat.postInfo("Unable to reopen the saved conversation: " + error.getMessage()
-                                    + "\nStarting a new conversation; older conversations remain in History.");
-                            restoreAsNewConversation();
-                        }
-                    }
+                ConversationViews.resumeThread(savedThreadId, loaded -> {
+                    if (chat.isDisposed()) { return; }
+                    final CodexThread thread = loaded.thread();
+                    chat.bindThread(thread, loaded.items());
+                    chat.setOlderHistoryCursor(loaded.olderCursor());
+                    chat.restoreChoices(restoredChoices != null ? restoredChoices : readState("chat.thread." + thread.id()));
+                }, error -> {
+                    if (chat.isDisposed()) { return; }
+                    chat.postInfo("Unable to reopen the saved conversation: " + error.getMessage()
+                            + "\nStarting a new conversation; older conversations remain in History.");
+                    restoreAsNewConversation();
                 });
             }
         });

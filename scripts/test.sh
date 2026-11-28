@@ -35,5 +35,6 @@ if [[ "${1:-}" == "--ui" ]]; then
   java @target/regression-java.args org.codexide.AttachmentRequestUiTests
   java @target/regression-java.args org.codexide.CliConfigurationUiTests
   java @target/regression-java.args org.codexide.ModeModelUiTests
+  java @target/regression-java.args org.codexide.PerformanceUiTests
   python3 scripts/test-workbench.py
 fi

@@ -71,6 +71,7 @@ final class PlanPanel extends Composite {
     private final StringBuilder documentMarkdown = new StringBuilder();
     private final BubbleFonts fonts;
     private boolean documentRenderPending;
+    private boolean documentTruncated;
     private final Table table;
     private final TableColumn statusColumn;
     private final TableColumn stepColumn;
@@ -262,6 +263,7 @@ final class PlanPanel extends Composite {
             return;
         }
         documentMarkdown.setLength(0);
+        documentTruncated = false;
         renderDocument(false);
     }
 
@@ -273,18 +275,24 @@ final class PlanPanel extends Composite {
         if (delta == null || delta.isEmpty()) {
             return;
         }
-        documentMarkdown.append(delta);
+        if (documentTruncated) { return; }
+        appendDocumentPreview(delta);
         scheduleDocumentRender();
     }
 
     /** Replaces the document with the final, authoritative plan text and renders it now. */
     void setDocumentText(final String markdown) {
         documentMarkdown.setLength(0);
-        if (markdown != null) {
-            documentMarkdown.append(markdown);
-        }
+        documentTruncated = false;
+        if (markdown != null) { appendDocumentPreview(markdown); }
         documentRenderPending = false;
         renderDocument(false);
+    }
+
+    private void appendDocumentPreview(final String delta) {
+        final int room = ChatBubble.MAX_PREVIEW_CHARS - documentMarkdown.length();
+        documentMarkdown.append(delta, 0, Math.min(room, delta.length()));
+        documentTruncated = delta.length() > room;
     }
 
     private void scheduleDocumentRender() {
@@ -312,7 +320,14 @@ final class PlanPanel extends Composite {
      * appended text; the final render leaves the scroll position at the top.
      */
     private void renderDocument(final boolean followTail) {
-        final MarkdownText parsed = MarkdownText.parse(documentMarkdown.toString());
+        final String markdown = documentMarkdown.toString();
+        if (ChatBubble.needsPlainPreview(markdown)) {
+            documentText.setText(markdown + (documentTruncated ? "\n[Plan preview truncated]" : ""));
+            if (followTail) { documentText.setTopIndex(Math.max(0, documentText.getLineCount() - 1)); }
+            updateSectionVisibility();
+            return;
+        }
+        final MarkdownText parsed = MarkdownText.parse(markdown);
         documentText.setText(parsed.displayText());
         final List<MarkdownText.Run> runs = parsed.runs();
         if (!runs.isEmpty()) {

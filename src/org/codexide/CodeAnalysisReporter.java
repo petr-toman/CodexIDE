@@ -165,7 +165,9 @@ public final class CodeAnalysisReporter implements CodexEventListener {
         } else if (file.getProject() != null && file.getProject().getLocation() != null) {
             params.cwd(file.getProject().getLocation().toOSString());
         }
-        final String fullPrompt = prompt + "\n\n" + EclipseIDEContext.describe();
+        final String fullPrompt = prompt + "\n\n" + EclipseIDEContext.describe(true);
+        final var shell = org.eclipse.swt.widgets.Display.getCurrent().getActiveShell();
+        if (shell == null || !ContextPreviewDialog.confirm(shell, fullPrompt, "Analyze")) { return; }
         ConversationViews.openNewWithPrompt(title, params, fullPrompt, outputSchema(), new Consumer<String>() {
             @Override
             public void accept(final String threadId) {

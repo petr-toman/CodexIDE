@@ -6,7 +6,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import org.codexide.codex.model.ApprovalPolicy;
@@ -147,6 +146,7 @@ public final class ConversationViews {
         /** Resumed thread to display (with its past items) */
         CodexThread thread;
         List<ThreadItem> items;
+        String olderCursor;
         /** or parameters of a brand-new thread, with an optional first message. */
         ThreadStartParams startParams;
         String initialMessage;
@@ -194,35 +194,44 @@ public final class ConversationViews {
      * UI thread when the conversation cannot be reopened (deleted thread, server error). Callable
      * from the UI thread.
      */
-    static void resumeThread(final String threadId,
-            final BiConsumer<CodexThread, List<ThreadItem>> onResumed,
+    record History(CodexThread thread, List<ThreadItem> items, String olderCursor) {}
+
+    static void resumeThread(final String threadId, final Consumer<History> onResumed,
             final Consumer<Exception> onFailure) {
         final CodexUiSession session = CodexPlugin.getDefault().session();
-        session.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    final CodexThread full = session.client().threads().read(threadId, true);
-                    final List<ThreadItem> items = collectItems(full);
-                    final CodexThread resumed = session.client().threads().resume(threadId, null);
-                    final CodexThread target = resumed != null ? resumed : full;
-                    session.display().asyncExec(new Runnable() {
-                        @Override
-                        public void run() {
-                            onResumed.accept(target, items);
-                        }
-                    });
-                } catch (final Exception ex) {
-                    CodexPlugin.log(IStatus.ERROR, "Unable to reopen the conversation " + threadId, ex);
-                    session.display().asyncExec(new Runnable() {
-                        @Override
-                        public void run() {
-                            onFailure.accept(ex);
-                        }
-                    });
-                }
+        session.execute(() -> {
+            try {
+                final History loaded = resumeRecent(session.client(), threadId);
+                session.display().asyncExec(() -> onResumed.accept(loaded));
+            } catch (final Exception ex) {
+                CodexPlugin.log(IStatus.ERROR, "Unable to reopen the conversation " + threadId, ex);
+                session.display().asyncExec(() -> onFailure.accept(ex));
             }
         });
+    }
+
+    static History resumeRecent(final org.codexide.codex.CodexHarnessClient client, final String threadId) {
+        final CodexThread resumed = client.threads().resume(threadId, null, true);
+        if (resumed == null) { throw new IllegalStateException("Codex returned no resumed conversation."); }
+        try {
+            final var page = client.threads().turnsList(threadId, 12, "desc", "full", null);
+            if (page.raw() != null && page.raw().optJSONArray("data") != null) {
+                return new History(resumed, chronologicalItems(page.data()), page.nextCursor());
+            }
+        } catch (final org.codexide.codex.rpc.JsonRpcException ex) {
+            if (ex.error() == null || (ex.error().code() != -32601 && ex.error().code() != -32602)) { throw ex; }
+        }
+        final CodexThread full = client.threads().read(threadId, true);
+        return new History(resumed, collectItems(full), null);
+    }
+
+    static List<ThreadItem> chronologicalItems(final List<Turn> newestFirst) {
+        final List<ThreadItem> items = new ArrayList<>();
+        for (int i = newestFirst.size() - 1; i >= 0; i--) {
+            final Turn turn = newestFirst.get(i);
+            if (turn != null) { items.addAll(turn.items()); }
+        }
+        return items;
     }
 
     /**
@@ -327,6 +336,11 @@ public final class ConversationViews {
      * (view or standalone window), it is focused instead.
      */
     public static void openThread(final CodexThread thread, final List<ThreadItem> items) {
+        openThread(new History(thread, items, null));
+    }
+
+    static void openThread(final History loaded) {
+        final CodexThread thread = loaded.thread();
         if (thread == null || thread.id() == null) {
             return;
         }
@@ -338,7 +352,8 @@ public final class ConversationViews {
         final Payload payload = new Payload();
         payload.title = ConversationLabels.threadLabel(thread);
         payload.thread = thread;
-        payload.items = items;
+        payload.items = loaded.items();
+        payload.olderCursor = loaded.olderCursor();
         open(payload, "thread-" + sanitize(thread.id()));
     }
 
@@ -360,14 +375,11 @@ public final class ConversationViews {
                     if (forked == null || forked.id() == null) {
                         return;
                     }
-                    final CodexThread full = session.client().threads().read(forked.id(), true);
-                    final List<ThreadItem> items = collectItems(full);
-                    final CodexThread resumed = session.client().threads().resume(forked.id(), null);
-                    final CodexThread target = resumed != null ? resumed : full;
+                    final History loaded = resumeRecent(session.client(), forked.id());
                     session.display().asyncExec(new Runnable() {
                         @Override
                         public void run() {
-                            openThread(target, items);
+                            openThread(loaded);
                         }
                     });
                 } catch (final Exception ex) {

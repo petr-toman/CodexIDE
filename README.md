@@ -288,13 +288,20 @@ The link above the editor opens the official [parameter reference](https://devel
 - This is language-independent: SAP ADT MCP, PHP/Docker tools and other CLI options use the same
   editor. Codex remains responsible for MCP connections. There is no new MCP server or dashboard.
 
+### SAP ABAP workflow
+
+Use the chat composer's context menu to preview editor context before adding it to the next
+message or to open MCP diagnostics. The diagnostic read probe uses SAP's destination-listing tool
+when the configured server advertises it. For a read-only team pilot, configure the corresponding
+SAP permissions or restrict the exposed MCP tools. Queued messages retain their mode and approval
+policy. Earlier messages are available from the link at the top of a long chat.
+
 ### Validation and current limits
 
 CI passes build/core/process tests on Linux, macOS and Windows, with native SWT tests on Linux.
 The maintainer also reported successful Eclipse testing on 2026-11-28. The automated suite uses
 fake app-servers, not a paid model or real SAP; a full platform/SAP scenario matrix is not claimed.
-Dedicated ADT context/navigation, MCP form elicitation, connection diagnostics and long-history
-virtualization remain [planned work](docs/ROADMAP_CS.md).
+Full ADT coverage and validation against a live SAP system remain [planned work](docs/ROADMAP_CS.md).
 
 ---
 

@@ -17,6 +17,10 @@ import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Link;
+import org.eclipse.swt.widgets.Shell;
+import org.eclipse.swt.custom.StyledText;
 
 /**
  * Scrollable conversation history: a vertical stack of {@link ChatBubble} entries inside a
@@ -59,6 +63,9 @@ final class ChatHistoryPanel extends Composite {
     private boolean showCommandOutput;
     private boolean followOutput = true;
     private Composite welcome;
+    private Link olderLink;
+    private List<String> olderTranscript;
+    private Runnable loadOlder;
     private Label welcomeTitle;
     private Label welcomeDescription;
 
@@ -86,6 +93,58 @@ final class ChatHistoryPanel extends Composite {
         welcomeTitle.setText(title);
         welcomeDescription.setText(description);
         reflow(false);
+    }
+
+    void showOlderTranscript(final List<String> entries, final Runnable load) {
+        if (olderLink == null && entries.isEmpty() && load == null) { return; }
+        olderTranscript = entries;
+        loadOlder = load;
+        if (olderLink == null) {
+            olderLink = new Link(content, SWT.NONE);
+            olderLink.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+            olderLink.moveAbove(null);
+            olderLink.addListener(SWT.Selection, event -> {
+                if ("browse".equals(event.text)) { openOlderTranscript(); }
+                else if (loadOlder != null) { loadOlder.run(); }
+            });
+        }
+        final String browse = entries.isEmpty() ? "" : "<a href=\"browse\">Browse earlier messages</a> (" + entries.size() + ")";
+        final String more = load == null ? "" : "<a href=\"load\">Load older turns</a>";
+        final String label = browse + (!browse.isEmpty() && !more.isEmpty() ? "   " : "") + more;
+        olderLink.setText(label);
+        olderLink.setVisible(!label.isEmpty());
+        ((GridData) olderLink.getLayoutData()).exclude = label.isEmpty();
+        reflowSoon(null, false);
+    }
+
+    private void openOlderTranscript() {
+        final Shell dialog = new Shell(getShell(), SWT.DIALOG_TRIM | SWT.RESIZE);
+        dialog.setText("Earlier conversation messages");
+        dialog.setLayout(new GridLayout(3, false));
+        final StyledText page = new StyledText(dialog, SWT.READ_ONLY | SWT.MULTI | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
+        page.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true, 3, 1));
+        final Button older = new Button(dialog, SWT.PUSH);
+        older.setText("Older");
+        final Button newer = new Button(dialog, SWT.PUSH);
+        newer.setText("Newer");
+        final Label range = new Label(dialog, SWT.NONE);
+        range.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        final int pageSize = 12;
+        final List<String> snapshot = List.copyOf(olderTranscript);
+        final int count = snapshot.size();
+        final int[] end = { count };
+        final Runnable refresh = () -> {
+            final int start = Math.max(0, end[0] - pageSize);
+            page.setText(String.join("\n\n────────────────\n\n", snapshot.subList(start, end[0])));
+            range.setText((start + 1) + "–" + end[0] + " of " + count);
+            older.setEnabled(start > 0);
+            newer.setEnabled(end[0] < count);
+        };
+        older.addListener(SWT.Selection, event -> { end[0] -= pageSize; refresh.run(); });
+        newer.addListener(SWT.Selection, event -> { end[0] = Math.min(count, end[0] + pageSize); refresh.run(); });
+        refresh.run();
+        dialog.setSize(800, 600);
+        dialog.open();
     }
 
     private void updateWelcome() {

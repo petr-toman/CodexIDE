@@ -9,9 +9,7 @@ import java.util.Set;
 import org.codexide.codex.event.CodexEventListener;
 import org.codexide.codex.model.CodexThread;
 import org.codexide.codex.model.Page;
-import org.codexide.codex.model.ThreadItem;
 import org.codexide.codex.model.ThreadStatus;
-import org.codexide.codex.model.Turn;
 import org.codexide.json.JSONObject;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.jface.action.Action;
@@ -77,6 +75,9 @@ public final class ConversationHistoryView extends ViewPart {
     private Runnable searchDebounce;
     /** UI thread only: server cursor for the next page of the main (non-archived) list. */
     private String nextCursor;
+    private String archivedCursor;
+    private int listGeneration;
+    private boolean loadingPage;
     /** UI thread only: full list currently shown, newest first. */
     private final List<CodexThread> allThreads = new ArrayList<CodexThread>();
     /** UI thread only: ids of the listed threads that are archived. */
@@ -380,120 +381,77 @@ public final class ConversationHistoryView extends ViewPart {
     // Listing / search / pagination
     // ------------------------------------------------------------------
 
-    /** UI thread only: reloads the first page for the current search term. */
+    /** UI thread only: reloads both lists for the current search. */
     private void refresh() {
-        if (!connected) {
-            return;
-        }
-        final boolean includeArchived = showArchivedCheck != null && !showArchivedCheck.isDisposed() && showArchivedCheck.getSelection();
-        final String searchTerm = searchTerm();
-        setStatus("Loading history");
-        final CodexUiSession session = CodexPlugin.getDefault().session();
-        session.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    final JSONObject filters = new JSONObject();
-                    filters.put("limit", LIST_LIMIT);
-                    if (searchTerm != null) {
-                        filters.put("searchTerm", searchTerm);
-                    }
-                    final Page<CodexThread> page = session.client().threads().list(filters);
-                    final List<CodexThread> threads = new ArrayList<CodexThread>(page.data());
-                    final String cursor = page.nextCursor();
-                    final Set<String> archived = new HashSet<String>();
-                    if (includeArchived) {
-                        final JSONObject archivedFilters = new JSONObject();
-                        archivedFilters.put("limit", LIST_LIMIT);
-                        archivedFilters.put("archived", true);
-                        if (searchTerm != null) {
-                            archivedFilters.put("searchTerm", searchTerm);
-                        }
-                        for (final CodexThread thread : session.client().threads().list(archivedFilters).data()) {
-                            threads.add(thread);
-                            if (thread.id() != null) {
-                                archived.add(thread.id());
-                            }
-                        }
-                    }
-                    sortNewestFirst(threads);
-                    asyncExec(new Runnable() {
-                        @Override
-                        public void run() {
-                            nextCursor = cursor;
-                            allThreads.clear();
-                            allThreads.addAll(threads);
-                            archivedIds.clear();
-                            archivedIds.addAll(archived);
-                            fillTable(allThreads);
-                            if (loadMoreLink != null && !loadMoreLink.isDisposed()) {
-                                loadMoreLink.setVisible(nextCursor != null);
-                            }
-                            setStatus(threads.size() + " conversations" + (nextCursor != null ? " (more available)" : ""));
-                        }
-                    });
-                } catch (final Exception ex) {
-                    CodexPlugin.log(IStatus.ERROR, "Unable to load the conversation list", ex);
-                    setStatus("Error: " + ex.getMessage());
-                }
-            }
-        });
+        if (!connected) { return; }
+        final boolean archives = showArchivedCheck != null && !showArchivedCheck.isDisposed() && showArchivedCheck.getSelection();
+        loadPages(++listGeneration, true, true, null, archives, null);
     }
 
-    /** UI thread only: appends the next server page to the current list. */
+    private boolean hasMorePages() {
+        return nextCursor != null || archivedCursor != null;
+    }
+
     private void loadMore() {
-        if (!connected || nextCursor == null) {
-            return;
-        }
-        final String cursor = nextCursor;
-        final String searchTerm = searchTerm();
-        setStatus("Loading more");
+        if (!connected || loadingPage || !hasMorePages()) { return; }
+        loadPages(listGeneration, false, nextCursor != null, nextCursor, archivedCursor != null, archivedCursor);
+    }
+
+    private void loadPages(final int generation, final boolean replace,
+            final boolean includeActive, final String activeFrom, final boolean includeArchives, final String archivesFrom) {
+        final String search = searchTerm();
+        loadingPage = true;
+        setStatus(replace ? "Loading history" : "Loading more");
         final CodexUiSession session = CodexPlugin.getDefault().session();
-        session.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    final JSONObject filters = new JSONObject();
-                    filters.put("limit", LIST_LIMIT);
-                    filters.put("cursor", cursor);
-                    if (searchTerm != null) {
-                        filters.put("searchTerm", searchTerm);
+        final var client = session.client();
+        session.execute(() -> {
+            try {
+                final Page<CodexThread> active = includeActive ? listPage(client, search, activeFrom, false) : null;
+                final Page<CodexThread> archives = includeArchives ? listPage(client, search, archivesFrom, true) : null;
+                asyncExec(() -> {
+                    if (generation != listGeneration || client != session.client()) { return; }
+                    loadingPage = false;
+                    if (replace) {
+                        allThreads.clear();
+                        archivedIds.clear();
                     }
-                    final Page<CodexThread> page = session.client().threads().list(filters);
-                    final List<CodexThread> more = new ArrayList<CodexThread>(page.data());
-                    final String newCursor = page.nextCursor();
-                    asyncExec(new Runnable() {
-                        @Override
-                        public void run() {
-                            final Set<String> known = new HashSet<String>();
-                            for (final CodexThread thread : allThreads) {
-                                if (thread.id() != null) {
-                                    known.add(thread.id());
-                                }
-                            }
-                            for (final CodexThread thread : more) {
-                                if (thread.id() == null || !known.contains(thread.id())) {
-                                    allThreads.add(thread);
-                                }
-                            }
-                            sortNewestFirst(allThreads);
-                            nextCursor = newCursor;
-                            fillTable(allThreads);
-                            if (loadMoreLink != null && !loadMoreLink.isDisposed()) {
-                                loadMoreLink.setVisible(nextCursor != null);
-                            }
-                            setStatus(allThreads.size() + " conversations" + (nextCursor != null ? " (more available)" : ""));
-                        }
-                    });
-                } catch (final Exception ex) {
-                    CodexPlugin.log(IStatus.ERROR, "Unable to load more conversations", ex);
+                    nextCursor = active == null ? null : active.nextCursor();
+                    archivedCursor = archives == null ? null : archives.nextCursor();
+                    final Set<String> known = new HashSet<>();
+                    for (final CodexThread thread : allThreads) { known.add(thread.id()); }
+                    if (active != null) { appendPage(active, false, known); }
+                    if (archives != null) { appendPage(archives, true, known); }
+                    sortNewestFirst(allThreads);
+                    fillTable(allThreads);
+                    if (loadMoreLink != null && !loadMoreLink.isDisposed()) { loadMoreLink.setVisible(hasMorePages()); }
+                    setStatus(allThreads.size() + " conversations" + (hasMorePages() ? " (more available)" : ""));
+                });
+            } catch (final Exception ex) {
+                CodexPlugin.log(IStatus.ERROR, "Unable to load conversations", ex);
+                asyncExec(() -> {
+                    if (generation != listGeneration) { return; }
+                    loadingPage = false;
                     setStatus("Error: " + ex.getMessage());
-                }
+                });
             }
         });
     }
 
-    /** The current search term, or null when the field is empty. */
+    private static Page<CodexThread> listPage(final org.codexide.codex.CodexHarnessClient client,
+            final String search, final String cursor, final boolean archived) {
+        final JSONObject filters = new JSONObject().put("limit", LIST_LIMIT);
+        filters.putOpt("cursor", cursor).putOpt("searchTerm", search);
+        if (archived) { filters.put("archived", true); }
+        return client.threads().list(filters);
+    }
+
+    private void appendPage(final Page<CodexThread> page, final boolean archived, final Set<String> known) {
+        for (final CodexThread thread : page.data()) {
+            if (archived && thread.id() != null) { archivedIds.add(thread.id()); }
+            if (thread.id() == null || known.add(thread.id())) { allThreads.add(thread); }
+        }
+    }
+
     private String searchTerm() {
         if (searchField == null || searchField.isDisposed()) {
             return null;
@@ -705,40 +663,11 @@ public final class ConversationHistoryView extends ViewPart {
             return;
         }
         setStatus("Opening the conversation");
-        session.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    final CodexThread full = session.client().threads().read(thread.id(), true);
-                    final List<ThreadItem> items = collectItems(full);
-                    final CodexThread resumed = session.client().threads().resume(thread.id(), null);
-                    final CodexThread target = resumed != null ? resumed : full;
-                    asyncExec(new Runnable() {
-                        @Override
-                        public void run() {
-                            ConversationViews.openThread(target, items);
-                            setStatus("Ready");
-                        }
-                    });
-                } catch (final Exception ex) {
-                    CodexPlugin.log(IStatus.ERROR, "Unable to open the conversation", ex);
-                    setStatus("Error while opening: " + ex.getMessage());
-                }
-            }
-        });
-    }
-
-    private static List<ThreadItem> collectItems(final CodexThread thread) {
-        final List<ThreadItem> items = new ArrayList<ThreadItem>();
-        if (thread == null) {
-            return items;
-        }
-        for (final Turn turn : thread.turns()) {
-            if (turn != null) {
-                items.addAll(turn.items());
-            }
-        }
-        return items;
+        ConversationViews.resumeThread(thread.id(), loaded -> {
+            if (table == null || table.isDisposed()) { return; }
+            ConversationViews.openThread(loaded);
+            setStatus("Ready");
+        }, error -> setStatus("Error while opening: " + error.getMessage()));
     }
 
     /** UI thread only: updates the status column of the row matching the given thread id. */
@@ -777,7 +706,7 @@ public final class ConversationHistoryView extends ViewPart {
         }
         archivedIds.remove(threadId);
         fillTable(allThreads);
-        setStatus(allThreads.size() + " conversations" + (nextCursor != null ? " (more available)" : ""));
+        setStatus(allThreads.size() + " conversations" + (hasMorePages() ? " (more available)" : ""));
     }
 
     /**
@@ -810,7 +739,7 @@ public final class ConversationHistoryView extends ViewPart {
             }
         }
         fillTable(allThreads);
-        setStatus(allThreads.size() + " conversations" + (nextCursor != null ? " (more available)" : ""));
+        setStatus(allThreads.size() + " conversations" + (hasMorePages() ? " (more available)" : ""));
     }
 
     /** UI thread only: reflects a renamed thread in the matching row. */

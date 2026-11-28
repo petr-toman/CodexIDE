@@ -1,5 +1,8 @@
 package org.codexide;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import org.codexide.codex.model.ApprovalPolicy;
 import org.codexide.codex.model.ThreadStartParams;
 import org.codexide.json.JSONObject;
@@ -48,14 +51,18 @@ public final class EditorCodexHandler extends AbstractHandler {
         }
         final IFile file = editor.getEditorInput().getAdapter(IFile.class);
         if (file == null || file.getLocation() == null) {
-            MessageDialog.openInformation(shell, "Codex", "The file must belong to a workspace project.");
+            if (EclipseIDEContext.isAdtEditor(editorPart) && !"review".equals(action)) {
+                openAdtDraft(editorPart, action);
+            } else {
+                MessageDialog.openInformation(shell, "Codex", "This action requires a local workspace file.");
+            }
             return null;
         }
 
         int startLine = -1;
         int endLine = -1;
 
-        final ISelection selection = editor.getSelectionProvider().getSelection();
+        final ISelection selection = editor.getSelectionProvider() == null ? null : editor.getSelectionProvider().getSelection();
         if (selection instanceof ITextSelection) {
             final ITextSelection textSelection = (ITextSelection) selection;
             if (textSelection.getLength() > 0) {
@@ -73,7 +80,7 @@ public final class EditorCodexHandler extends AbstractHandler {
             return null;
         }
         if ("review".equals(action)) {
-            launchNativeReview(file);
+            launchNativeReview(shell, file);
             return null;
         }
 
@@ -82,7 +89,8 @@ public final class EditorCodexHandler extends AbstractHandler {
             MessageDialog.openInformation(shell, "Codex", "Unknown action: " + action);
             return null;
         }
-        final String editablePrompt = customPrompt.prompt() + "\n\n" + contextBlock(file, startLine, endLine);
+        final String editablePrompt = customPrompt.prompt() + "\n\n" + contextBlock(file, startLine, endLine)
+                + "\n\n" + EclipseIDEContext.describe(true);
         // Per-prompt overrides fall back to a workspace-write sandbox (needed by the
         // refactor/javadoc/tests defaults) and the server's default model/approval. Plan
         // mode forces a read-only sandbox and runs the first turn as a plan-mode turn.
@@ -98,16 +106,14 @@ public final class EditorCodexHandler extends AbstractHandler {
         if (approval != null) {
             params.approvalPolicy(approval);
         }
-        final String workspace = EclipseIDEContext.workspacePath();
-        if (workspace != null) {
-            params.cwd(workspace);
-        } else if (file.getProject() != null && file.getProject().getLocation() != null) {
+        if (file.getProject().getLocation() != null) {
             params.cwd(file.getProject().getLocation().toOSString());
         }
         final String title = customPrompt.name() + " : " + file.getName();
         if (customPrompt.autoExecute()) {
-            final String prompt = editablePrompt + "\n\n" + EclipseIDEContext.describe();
-            ConversationViews.openNewWithPromptPreview(title, params, prompt, planMode);
+            if (ContextPreviewDialog.confirm(shell, editablePrompt, "Send")) {
+                ConversationViews.openNewWithPromptPreview(title, params, editablePrompt, planMode);
+            }
         } else {
             ConversationViews.openNewWithDraft(title, params, editablePrompt, planMode);
         }
@@ -130,17 +136,35 @@ public final class EditorCodexHandler extends AbstractHandler {
      * ({@code review/start}) instead of a plain prompt, so the findings come back structured from
      * Codex's dedicated reviewer.
      */
-    private static void launchNativeReview(final IFile file) {
-        final ThreadStartParams params = new ThreadStartParams().sandbox(ThreadStartParams.SANDBOX_READ_ONLY);
-        final String workspace = EclipseIDEContext.workspacePath();
-        if (workspace != null) {
-            params.cwd(workspace);
-        } else if (file.getProject() != null && file.getProject().getLocation() != null) {
-            params.cwd(file.getProject().getLocation().toOSString());
+    private static void launchNativeReview(final Shell shell, final IFile file) {
+        final Path root = gitRoot(file.getLocation().toFile().toPath());
+        if (root == null) {
+            MessageDialog.openInformation(shell, "Codex Git Review", "No Git working tree contains the selected file.");
+            return;
         }
-        final JSONObject target = new JSONObject();
-        target.put("type", "uncommittedChanges");
+        if (!ContextPreviewDialog.confirm(shell,
+                "Review all uncommitted changes in this Git working tree:\n" + root, "Start review")) { return; }
+        final ThreadStartParams params = new ThreadStartParams()
+                .sandbox(ThreadStartParams.SANDBOX_READ_ONLY).cwd(root.toString());
+        final JSONObject target = new JSONObject().put("type", "uncommittedChanges");
         ConversationViews.openNewWithReview("Review : " + file.getName(), params, target);
+    }
+
+    static Path gitRoot(final Path file) {
+        for (Path directory = file.toAbsolutePath().normalize().getParent(); directory != null; directory = directory.getParent()) {
+            final Path metadata = directory.resolve(".git");
+            if (Files.isDirectory(metadata) || Files.isRegularFile(metadata)) { return directory; }
+        }
+        return null;
+    }
+
+    private static void openAdtDraft(final IEditorPart editor, final String action) {
+        final CustomPrompt custom = customPromptFor(action);
+        final String prompt = custom != null ? custom.prompt()
+                : "Analyze the ABAP object and identify likely correctness problems in the selected scope.";
+        final ThreadStartParams params = new ThreadStartParams().sandbox(ThreadStartParams.SANDBOX_READ_ONLY);
+        ConversationViews.openNewWithDraft("ABAP : " + editor.getTitle(), params,
+                prompt + "\n\n" + EclipseIDEContext.describe(true), true);
     }
 
     /** Editable context block: file path, line range and quoted snippet. */

@@ -9,9 +9,7 @@ import org.codexide.codex.event.CodexEventListener;
 import org.codexide.codex.model.ThreadItem;
 import org.codexide.json.JSONArray;
 import org.codexide.json.JSONObject;
-import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFile;
-import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IWorkspaceRoot;
 import org.eclipse.core.resources.ResourcesPlugin;
@@ -23,35 +21,15 @@ import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Path;
 import org.eclipse.core.runtime.Status;
 
-/**
- * Keeps the Eclipse UI in sync with files Codex touches. Listens (for every
- * thread of the shared session) to completed items:
- *
- * <ul>
- * <li>{@code fileChange} : refreshes the parent container of each changed
- * path (covers creation, modification and deletion of the file);</li>
- * <li>{@code commandExecution} : a shell command can touch anything under its
- * working directory, so the project containing the command's {@code cwd} is
- * refreshed in depth (the whole workspace when the cwd is the workspace root
- * or unknown).</li>
- * </ul>
- *
- * <p>Callbacks arrive on the transport reader thread; requests are coalesced
- * and executed shortly after in a single background {@link WorkspaceJob}, so a
- * burst of commands triggers one refresh, not one per command. Paths outside
- * any open project are ignored.
- */
+/** Refreshes changed paths and the affected directory of a command that may have written files. */
 public final class WorkspaceRefresher implements CodexEventListener {
 
     private static final long COALESCE_DELAY_MS = 500;
 
     private final Object lock = new Object();
     /** Guarded by {@link #lock}: absolute paths of individually changed files. */
-    private final Set<String> pendingFiles = new LinkedHashSet<String>();
-    /** Guarded by {@link #lock}: cwd of executed commands (deep refresh). */
-    private final Set<String> pendingDirs = new LinkedHashSet<String>();
-    /** Guarded by {@link #lock}: a command without cwd → refresh everything. */
-    private boolean pendingFullRefresh;
+    private final Set<String> pendingFiles = new LinkedHashSet<>();
+    private final Set<String> pendingDirectories = new LinkedHashSet<>();
     private boolean scheduled;
 
     private final WorkspaceJob job = new WorkspaceJob("Refreshing resources modified by Codex") {
@@ -88,20 +66,25 @@ public final class WorkspaceRefresher implements CodexEventListener {
                     }
                 }
             }
-            if (added) {
+            if (added) { schedule(); }
+        } else if (item.isType("commandExecution") && !isReadOnly(item.raw().optJSONArray("commandActions"))) {
+            final String cwd = item.raw().optString("cwd", "");
+            if (!cwd.isBlank()) {
+                synchronized (lock) { pendingDirectories.add(cwd); }
                 schedule();
             }
-        } else if (item.isType("commandExecution")) {
-            final String cwd = item.raw().optString("cwd", null);
-            synchronized (lock) {
-                if (cwd != null && !cwd.isEmpty()) {
-                    pendingDirs.add(cwd);
-                } else {
-                    pendingFullRefresh = true;
-                }
-            }
-            schedule();
         }
+    }
+
+    static boolean isReadOnly(final JSONArray actions) {
+        if (actions == null || actions.size() == 0) { return false; }
+        for (int i = 0; i < actions.size(); i++) {
+            final JSONObject action = actions.optJSONObject(i);
+            if (action == null) { return false; }
+            final String type = action.optString("type", "");
+            if (!"read".equals(type) && !"listFiles".equals(type) && !"search".equals(type)) { return false; }
+        }
+        return true;
     }
 
     private void schedule() {
@@ -117,46 +100,30 @@ public final class WorkspaceRefresher implements CodexEventListener {
     /** Drains the pending requests and refreshes each target once. */
     private void refreshPending(final IProgressMonitor monitor) {
         final List<String> files;
-        final List<String> dirs;
-        final boolean full;
+        final List<String> directories;
         synchronized (lock) {
             scheduled = false;
-            files = new ArrayList<String>(pendingFiles);
-            dirs = new ArrayList<String>(pendingDirs);
-            full = pendingFullRefresh;
+            files = new ArrayList<>(pendingFiles);
+            directories = new ArrayList<>(pendingDirectories);
             pendingFiles.clear();
-            pendingDirs.clear();
-            pendingFullRefresh = false;
+            pendingDirectories.clear();
         }
         final IWorkspaceRoot root = ResourcesPlugin.getWorkspace().getRoot();
-        if (full) {
-            refresh(root, IResource.DEPTH_INFINITE, monitor);
-            return;
-        }
-        // Deep targets first (command cwds → projects)…
-        final Set<IResource> deepTargets = new LinkedHashSet<IResource>();
-        for (final String dir : dirs) {
-            final IResource target = containerFor(root, dir);
-            if (target instanceof IWorkspaceRoot) {
-                refresh(root, IResource.DEPTH_INFINITE, monitor);
-                return;
-            }
-            if (target != null) {
-                deepTargets.add(target);
-            }
-        }
-        for (final IResource target : deepTargets) {
-            refresh(target, IResource.DEPTH_INFINITE, monitor);
-        }
-        // …then individual files not already covered by a deep refresh.
-        final Set<IResource> fileTargets = new LinkedHashSet<IResource>();
+        final Set<IResource> targets = new LinkedHashSet<>();
         for (final String path : files) {
             final IResource target = resourceForFile(root, path);
-            if (target != null && !coveredBy(target, deepTargets)) {
-                fileTargets.add(target);
-            }
+            if (target != null) { targets.add(target); }
         }
-        for (final IResource target : fileTargets) {
+        for (final String directory : directories) {
+            if (monitor.isCanceled()) { return; }
+            final var location = new Path(new java.io.File(directory).getAbsolutePath());
+            final var target = root.getContainerForLocation(location);
+            if (target == null || target instanceof IWorkspaceRoot) { continue; }
+            refresh(target, IResource.DEPTH_INFINITE, monitor);
+            targets.removeIf(file -> target.getFullPath().isPrefixOf(file.getFullPath()));
+        }
+        for (final IResource target : targets) {
+            if (monitor.isCanceled()) { return; }
             refresh(target, IResource.DEPTH_ONE, monitor);
         }
     }
@@ -167,29 +134,6 @@ public final class WorkspaceRefresher implements CodexEventListener {
         } catch (final CoreException ex) {
             CodexPlugin.log(IStatus.WARNING, "Unable to refresh " + target.getFullPath(), ex);
         }
-    }
-
-    private static boolean coveredBy(final IResource target, final Set<IResource> deepTargets) {
-        for (final IResource deep : deepTargets) {
-            if (deep.getFullPath().isPrefixOf(target.getFullPath())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Project (or workspace root) to deep-refresh for a command working
-     * directory. Null when the directory lies outside every open project.
-     */
-    private static IResource containerFor(final IWorkspaceRoot root, final String rawPath) {
-        final IPath location = new Path(new java.io.File(rawPath).getAbsolutePath());
-        final IContainer container = root.getContainerForLocation(location);
-        if (container == null || container instanceof IWorkspaceRoot) {
-            return container;
-        }
-        final IProject project = container.getProject();
-        return project != null ? project : container;
     }
 
     /**

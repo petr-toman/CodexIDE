@@ -23,6 +23,7 @@ public final class RecoveryTests {
         final CodexHarnessClient client;
         final Set<String> held = ConcurrentHashMap.newKeySet();
         final BlockingQueue<JSONObject> requests = new LinkedBlockingQueue<>();
+        final java.util.Map<String, JSONObject> responses = new ConcurrentHashMap<>();
         volatile JSONObject config = new JSONObject("{\"model\":\"cli-test-model\",\"model_reasoning_effort\":\"medium\"}");
         final AtomicInteger turns = new AtomicInteger();
         final AtomicBoolean alive = new AtomicBoolean(true);
@@ -45,7 +46,7 @@ public final class RecoveryTests {
                                 if ("turn/start".equals(method)) { result.put("turn", new JSONObject("{\"id\":\"turn1\",\"status\":\"inProgress\"}")); }
                                 if ("config/read".equals(method) && config != null) { result.put("config", config); }
                                 if ("model/list".equals(method)) { result.put("data", new JSONArray("[{\"id\":\"catalog-recommendation\",\"model\":\"catalog-recommendation\",\"isDefault\":true,\"defaultReasoningEffort\":\"medium\"}]")); }
-                                reply(request, result);
+                                reply(request, responses.getOrDefault(method, result));
                             }
                         }
                     }
@@ -75,8 +76,47 @@ public final class RecoveryTests {
         timeoutAndLateResponse();
         controlAndReconnect();
         messageSnapshots();
+        pagedHistory();
         System.out.println("PASS: EOF cleanup, streaming crash, RPC timeouts/late acknowledgement, urgent Stop, reconnect, stale work and message recovery");
     }
+    private static void pagedHistory() throws Exception {
+        try (final Server server = new Server()) {
+            server.client.start();
+            server.responses.put("thread/resume", new JSONObject("{\"thread\":{\"id\":\"page-test\"}}"));
+            server.responses.put("thread/turns/list", new JSONObject("""
+                    {"nextCursor":"next","data":[
+                      {"id":"two","items":[{"id":"item2","type":"agentMessage","text":"second"}]},
+                      {"id":"one","items":[{"id":"item1","type":"agentMessage","text":"first"}]}
+                    ]}
+                    """));
+            final var loaded = ConversationViews.resumeRecent(server.client, "page-test");
+            check("next".equals(loaded.olderCursor()), "older page cursor is retained");
+            check(loaded.items().getFirst().id().equals("item1") && loaded.items().getLast().id().equals("item2"),
+                    "a descending turn page renders in chronological order");
+            check(server.waitFor("thread/resume").optJSONObject("params").optBoolean("excludeTurns", false),
+                    "resume does not request full history when pagination is available");
+            check(server.waitFor("thread/turns/list").optJSONObject("params").optInt("limit", 0) == 12,
+                    "restore requests a bounded recent page");
+            check(server.requests.stream().noneMatch(request -> "thread/read".equals(request.optString("method", ""))),
+                    "a supported page does not trigger full history hydration");
+            server.responses.remove("thread/turns/list");
+            server.responses.put("thread/read", new JSONObject("{\"thread\":{\"id\":\"page-test\",\"turns\":[]}}"));
+            check(ConversationViews.resumeRecent(server.client, "page-test").olderCursor() == null,
+                    "older servers can fall back to a full history read");
+            server.waitFor("thread/read");
+        }
+        final JSONObject schema = new JSONObject("""
+                {"type":"object","required":["system"],"properties":{"system":{"type":"string","enum":["DEV"]}}}
+                """);
+        check(McpFormDialog.validate(new JSONObject(), schema, "Form") != null, "missing required form input is rejected");
+        check(McpFormDialog.validate(new JSONObject().put("system", "DEV"), schema, "Form") == null,
+                "a typed MCP form answer is accepted");
+        check(WorkspaceRefresher.isReadOnly(new JSONArray("[{\"type\":\"read\"},{\"type\":\"search\"}]")),
+                "known read-only commands do not schedule a refresh");
+        check(!WorkspaceRefresher.isReadOnly(new JSONArray("[{\"type\":\"unknown\"}]")),
+                "unclassified commands can still trigger a scoped refresh");
+    }
+
     private static void eofCleanup() throws Exception {
         final AtomicBoolean inClosed = new AtomicBoolean(), outClosed = new AtomicBoolean();
         final CountDownLatch disconnected = new CountDownLatch(1); final AtomicInteger notices = new AtomicInteger();

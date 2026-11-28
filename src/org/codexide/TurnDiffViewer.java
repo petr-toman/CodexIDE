@@ -37,6 +37,7 @@ public final class TurnDiffViewer implements CodexChatComposite.DiffViewer {
     private Control compareControl;
     /** Last diff rendered, so identical updates do not rebuild the viewer. */
     private String lastDiff;
+    private boolean largeDiff;
 
     public TurnDiffViewer(final IWorkbenchPart part) {
         this.part = part;
@@ -59,9 +60,11 @@ public final class TurnDiffViewer implements CodexChatComposite.DiffViewer {
             return;
         }
         final String diff = unifiedDiff == null || unifiedDiff.trim().isEmpty() ? null : unifiedDiff;
-        if (diff == null ? lastDiff == null : diff.equals(lastDiff)) {
+        if (!largeDiff && (diff == null ? lastDiff == null : diff.equals(lastDiff))) {
             return;
         }
+        largeDiff = false;
+        placeholder.setText("No changes yet.");
         lastDiff = diff;
         container.setRedraw(false);
         try {
@@ -74,6 +77,15 @@ public final class TurnDiffViewer implements CodexChatComposite.DiffViewer {
         } finally {
             container.setRedraw(true);
         }
+    }
+
+    @Override
+    public void showLargeDiff() {
+        if (largeDiff || container == null || container.isDisposed()) { return; }
+        setDiff(null);
+        largeDiff = true;
+        placeholder.setText("This diff is too large for the inline viewer. Open Git diff for the full changes.");
+        container.layout();
     }
 
     /** Builds the compare editor area for {@code diff} and selects its first change. */

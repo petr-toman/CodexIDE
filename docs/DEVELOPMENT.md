@@ -73,11 +73,32 @@ SAP tools and paid models are not used by CI. The 1.4.3 release adds preferences
 12. Reconnect while approving a command, with a question form open, and with two chat tabs.
     Old approvals must disappear and must not approve commands on the new process.
 
-## Follow-up work
+## Transcript performance and SAP acceptance
 
-Conversation virtualization, richer Markdown/tables, ADT-specific navigation
-and form elicitation should be separate changes. Form support is not fixed by sandbox permissions.
+The Linux SWT suite includes `PerformanceUiTests`. It restores 550 items per chat in three
+surfaces, streams oversized output, verifies bounded native controls and ingress buffering, and
+opens a large diff. The test reports elapsed time and the observed heap delta as diagnostics.
+The numbers vary by platform and JVM. The assertions check resource bounds rather than a fixed
+wall-clock target.
 
+Current app-servers fetch recent turns first and request earlier pages on demand. Older app-servers
+can fall back to a full read, with the same limit on native chat controls. Earlier messages are
+available in a paged text reader. Long messages, plan documents and large diffs use bounded previews.
+The app-server retains the full conversation.
+
+For a SAP team pilot, use a development system and give each participant the SAP permissions
+required for that pilot. For a read-only pilot, use a read-only SAP role or expose only the
+approved read tools in the MCP configuration. Plan and Chat configure the local sandbox.
+Changing those modes does not change SAP server authorization.
+
+Open **Preview editor context…** from the chat composer menu to see and select the exact editor
+context for the next message. The preview includes a selection or bounded unsaved excerpt if
+available. Object identity comes from the editor's exposed ADT URI and project adapters. Open
+**MCP diagnostics…** in the same menu to inspect server status and tools. **Test SAP connection**
+makes the read-only destination-list request when the selected server advertises it and a chat
+thread is available. The panel shows the result and timing without displaying the destination list.
+Test these actions in an actual ADT installation before rollout, including duplicate names across
+SAP systems, a remote object link, a form request, and server permissions for the intended role.
 
 ## Release update-site publication
 

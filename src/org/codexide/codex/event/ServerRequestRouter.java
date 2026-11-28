@@ -58,7 +58,7 @@ public final class ServerRequestRouter implements ServerRequestHandler {
             return current.onDynamicToolCall(new DynamicToolCall(safeParams)).toResult();
         }
         if (method.contains("elicitation")) {
-            return current.onMcpElicitation(new ElicitationRequest(safeParams)).toResult();
+            return current.onMcpElicitation(new ElicitationRequest(requestId, safeParams)).toResult();
         }
         if (method.contains("chatgptAuthTokens") && method.contains("refresh")) {
             return current.onAuthTokensRefresh(safeParams);
