@@ -170,6 +170,7 @@ public final class ConversationViews {
         final Payload payload = new Payload();
         payload.title = NEW_CONVERSATION_TITLE;
         payload.startParams = defaultStartParams();
+        payload.planMode = CodexPlugin.getDefault().getPreferenceStore().getInt(ConversationPreferences.MODE) == 3;
         open(payload, NEW_ID_PREFIX + NEW_COUNTER.incrementAndGet());
     }
 
@@ -178,9 +179,8 @@ public final class ConversationViews {
      * in the active project (or the workspace) when there is one.
      */
     static ThreadStartParams defaultStartParams() {
-        final ThreadStartParams params = new ThreadStartParams()
-                .sandbox(ThreadStartParams.SANDBOX_WORKSPACE_WRITE)
-                .approvalPolicy(ApprovalPolicy.ON_REQUEST);
+        final ThreadStartParams params = ConversationPreferences.startParams(
+                CodexPlugin.getDefault().getPreferenceStore());
         final String projectOrWorkspace = EclipseIDEContext.activeProjectOrWorkspacePath();
         if (projectOrWorkspace != null) {
             params.cwd(projectOrWorkspace);

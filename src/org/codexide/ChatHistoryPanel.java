@@ -50,6 +50,8 @@ final class ChatHistoryPanel extends Composite {
     private boolean pendingReflowScroll;
     /** UI thread only: a coalesced reflow is scheduled and not yet executed. */
     private boolean reflowScheduled;
+    private boolean showCommandOutput;
+    private boolean followOutput = true;
 
     /**
      * @param defaultBackground page background behind agent messages (white in a light theme)
@@ -86,11 +88,15 @@ final class ChatHistoryPanel extends Composite {
         content = new Composite(scroller, SWT.NONE);
         content.setBackground(defaultBackground);
         final GridLayout layout = new GridLayout(1, false);
-        layout.marginWidth = 6;
-        layout.marginHeight = 6;
-        layout.verticalSpacing = 6;
+        layout.marginWidth = 12;
+        layout.marginHeight = 12;
+        layout.verticalSpacing = 12;
         content.setLayout(layout);
         scroller.setContent(content);
+        scroller.getVerticalBar().addListener(SWT.Selection, event -> {
+            final org.eclipse.swt.widgets.ScrollBar bar = scroller.getVerticalBar();
+            followOutput = bar.getSelection() + bar.getThumb() >= bar.getMaximum() - 24;
+        });
 
         scroller.addControlListener(new ControlAdapter() {
             @Override
@@ -123,6 +129,16 @@ final class ChatHistoryPanel extends Composite {
             reflow(true);
         }
         return child;
+    }
+
+    boolean isCommandOutputVisible() { return showCommandOutput; }
+
+    void setCommandOutputVisible(final boolean visible) {
+        showCommandOutput = visible;
+        for (final Control control : content.getChildren()) {
+            if (control instanceof ChatBubble) { ((ChatBubble) control).refreshCommandOutputVisibility(); }
+        }
+        reflow(false);
     }
 
     /** Returns the inner content composite where bubbles are added. */
@@ -167,7 +183,7 @@ final class ChatHistoryPanel extends Composite {
         final int width = scroller.getClientArea().width;
         content.layout(true, true);
         scroller.setMinSize(content.computeSize(width, SWT.DEFAULT));
-        if (scroll) {
+        if (scroll && followOutput) {
             scroller.setOrigin(0, Math.max(0, content.getSize().y));
         }
     }
@@ -224,7 +240,7 @@ final class ChatHistoryPanel extends Composite {
         final int width = scroller.getClientArea().width;
         content.layout(changed.toArray(new Control[0]));
         scroller.setMinSize(content.computeSize(width, SWT.DEFAULT, false));
-        if (scroll) {
+        if (scroll && followOutput) {
             scroller.setOrigin(0, Math.max(0, content.getSize().y));
         }
     }

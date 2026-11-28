@@ -37,16 +37,15 @@ public final class CodexConfigPreferencePage extends PreferencePage implements I
     private static final String[] SANDBOX_LABELS = { "Read-only", "Workspace write", "Full access" };
     private static final int DEFAULT_SANDBOX_INDEX = 1; // workspace-write
 
-    private static final String[] APPROVAL_VALUES = { "untrusted", "on-request", "never" };
-    private static final String[] APPROVAL_LABELS = { "Ask for untrusted actions", "Ask on request", "Never ask" };
-    private static final int DEFAULT_APPROVAL_INDEX = 0; // untrusted
+    private static final String[] APPROVAL_VALUES = { "on-request", "never" };
+    private static final String[] APPROVAL_LABELS = { "Ask on request", "Never ask" };
+    private static final int DEFAULT_APPROVAL_INDEX = 0; // on-request
 
     private Combo sandboxCombo;
     private Combo approvalCombo;
     private Combo effortCombo;
     private Combo modelCombo;
     private Text instructionsText;
-    private Button desktopBrowserToolsButton;
     private boolean connected;
     /** Wire values behind the effort combo items; rebuilt from the model catalog per model. */
     private String[] effortValues = new String[0];
@@ -118,20 +117,9 @@ public final class CodexConfigPreferencePage extends PreferencePage implements I
         instructionsText.setLayoutData(instructionsData);
         instructionsText.setToolTipText("Developer instructions prepended to every turn");
 
-        label = new Label(area, SWT.NONE);
-        label.setText("Desktop browser tools");
-        label.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
-        desktopBrowserToolsButton = new Button(area, SWT.CHECK);
-        desktopBrowserToolsButton.setText("Enable node_repl when Eclipse starts");
-        desktopBrowserToolsButton.setSelection(CodexPlugin.getDefault().getPreferenceStore()
-                .getBoolean(CodexPlugin.PREF_ENABLE_DESKTOP_BROWSER_TOOLS));
-        desktopBrowserToolsButton.setToolTipText(
-                "Requires an Eclipse restart; disabled by default to avoid Desktop native-pipe startup delays");
-
         // No Save button and no status line: the standard "Apply and Close" button
         // drives performOk(), and failures are surfaced through an error dialog.
         setControlsEnabled(false);
-        desktopBrowserToolsButton.setEnabled(true);
         connect();
         return area;
     }
@@ -303,8 +291,6 @@ public final class CodexConfigPreferencePage extends PreferencePage implements I
      */
     @Override
     public boolean performOk() {
-        CodexPlugin.getDefault().getPreferenceStore().setValue(
-                CodexPlugin.PREF_ENABLE_DESKTOP_BROWSER_TOOLS, desktopBrowserToolsButton.getSelection());
         if (!connected) {
             // Never connected: nothing was loaded, so there is nothing to save.
             return true;

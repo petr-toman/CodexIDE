@@ -180,13 +180,13 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private static final int MODE_PLAN = 3;
 
     /** Approval selector entries; same choices as the new-conversation dialog. */
-    private static final ApprovalPolicy[] APPROVAL_VALUES = { ApprovalPolicy.ON_REQUEST, ApprovalPolicy.UNLESS_TRUSTED, ApprovalPolicy.NEVER, };
+    private static final ApprovalPolicy[] APPROVAL_VALUES = { ApprovalPolicy.ON_REQUEST, ApprovalPolicy.NEVER, };
     /** Full labels shown in the approval popup menu. */
-    private static final String[] APPROVAL_LABELS = { "Ask for approval", "Ask before untrusted actions", "Auto-approve everything", };
+    private static final String[] APPROVAL_LABELS = { "Ask for approval", "Auto-approve everything", };
     /**
      * Compact labels shown on the bottom-bar approval selector (the popup keeps the full labels).
      */
-    private static final String[] APPROVAL_SHORT_LABELS = { "Ask", "Untrusted", "Auto", };
+    private static final String[] APPROVAL_SHORT_LABELS = { "Ask", "Auto", };
 
     /** Quota reset instants in the tooltip, e.g. "January 1, 2026 at 5:05 AM". */
     private static final DateTimeFormatter RESET_FORMAT = DateTimeFormatter
@@ -247,6 +247,21 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private final ToolItem approvalItem;
     private final ToolItem modelItem;
     private final ToolItem goalItem;
+    private ToolItem outputItem;
+    private Runnable stateChangeListener;
+    private final IPropertyChangeListener outputPreferenceListener = this::outputPreferencesChanged;
+
+    private void outputPreferencesChanged(final PropertyChangeEvent event) {
+        if (ConversationPreferences.SHOW_OUTPUT.equals(event.getProperty())) {
+            asyncExec(() -> {
+                history.setCommandOutputVisible(CodexPlugin.getDefault().getPreferenceStore()
+                        .getBoolean(ConversationPreferences.SHOW_OUTPUT));
+                if (outputItem != null && !outputItem.isDisposed()) {
+                    outputItem.setSelection(history.isCommandOutputVisible());
+                }
+            });
+        }
+    }
 
     private final Label goalBanner;
     private final Label attachmentsLabel;
@@ -507,6 +522,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         input = new Text(inputArea, SWT.MULTI | SWT.WRAP | SWT.V_SCROLL | SWT.BORDER);
         input.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         input.setEnabled(false);
+        input.setMessage("Ask Codex…  Enter to send · Shift+Enter for a new line");
         mentionPopup = new FileMentionPopup(input, new FileMentionPopup.Listener() {
             @Override
             public void fileChosen(final org.codexide.codex.model.FileMatch match) {
@@ -557,6 +573,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             @Override
             public void modifyText(final org.eclipse.swt.events.ModifyEvent event) {
                 updateFileMentionPopup();
+                notifyStateChanged();
             }
         });
         input.addFocusListener(new org.eclipse.swt.events.FocusAdapter() {
@@ -701,6 +718,18 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             }
         });
 
+        outputItem = new ToolItem(selectorBar, SWT.CHECK);
+        outputItem.setText("Logs");
+        outputItem.setToolTipText("Show or hide command output (saved for this workspace)");
+        outputItem.setSelection(CodexPlugin.getDefault().getPreferenceStore().getBoolean(ConversationPreferences.SHOW_OUTPUT));
+        history.setCommandOutputVisible(outputItem.getSelection());
+        outputItem.addListener(SWT.Selection, event -> {
+            CodexPlugin.getDefault().getPreferenceStore().setValue(ConversationPreferences.SHOW_OUTPUT, outputItem.getSelection());
+            CodexPlugin.flushPreferences();
+        });
+        CodexPlugin.getDefault().getPreferenceStore().addPropertyChangeListener(outputPreferenceListener);
+        restoreLastChoices();
+
         installAudioTranscriptionPreferenceListener();
         refreshPushToTalkAvailability();
 
@@ -709,6 +738,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         addDisposeListener(new DisposeListener() {
             @Override
             public void widgetDisposed(final DisposeEvent event) {
+                CodexPlugin.getDefault().getPreferenceStore().removePropertyChangeListener(outputPreferenceListener);
                 removeAudioTranscriptionPreferenceListener();
                 removePushToTalkMouseUpFilter();
                 pushToTalkController.disposeQuietly();
@@ -747,7 +777,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         final FontData[] baseData = base.getFontData();
         final FontData[] data = new FontData[baseData.length];
         for (int i = 0; i < baseData.length; i++) {
-            data[i] = new FontData("Consolas", baseData[i].getHeight(), SWT.NORMAL);
+            data[i] = new FontData("cocoa".equals(SWT.getPlatform()) ? "Menlo" : "win32".equals(SWT.getPlatform()) ? "Consolas" : "Monospace", baseData[i].getHeight(), SWT.NORMAL);
         }
         return new Font(display, data);
     }
@@ -775,6 +805,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         loadApps();
 
         loadGoal();
+        notifyStateChanged();
     }
 
     /** Starts a fresh thread with default parameters. UI thread only, session connected. */
@@ -883,6 +914,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                         public void run() {
                             threadStarting = false;
                             threadStartFailed = false;
+                            notifyStateChanged();
                             setReadyOnUi();
                             loadModels();
                             loadSkills();
@@ -2022,6 +2054,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                 }
                 modelChosen = true;
                 applyModelSelection(modelId, label, effort);
+                rememberChoices();
             }
         });
     }
@@ -2154,6 +2187,56 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     // Plan mode (UI thread)
     // ------------------------------------------------------------------
 
+    void setStateChangeListener(final Runnable listener) { stateChangeListener = listener; }
+
+    private void notifyStateChanged() {
+        if (stateChangeListener != null) { stateChangeListener.run(); }
+    }
+
+    private void restoreLastChoices() {
+        final org.eclipse.jface.preference.IPreferenceStore store = CodexPlugin.getDefault().getPreferenceStore();
+        setMode(Math.max(0, Math.min(MODE_PLAN, store.getInt(ConversationPreferences.MODE))));
+        for (int i = 0; i < APPROVAL_VALUES.length; i++) {
+            if (APPROVAL_VALUES[i].wire().equals(store.getString(ConversationPreferences.APPROVAL))) { setApproval(i); }
+        }
+        final String model = store.getString(ConversationPreferences.MODEL);
+        modelChosen = !model.isEmpty();
+        applyModelSelection(model.isEmpty() ? null : model, model.isEmpty() ? DEFAULT_MODEL_LABEL : model,
+                ReasoningEffort.fromWire(store.getString(ConversationPreferences.EFFORT)));
+    }
+
+    private void rememberChoices() {
+        final org.eclipse.jface.preference.IPreferenceStore store = CodexPlugin.getDefault().getPreferenceStore();
+        store.setValue(ConversationPreferences.MODE, modeIndex);
+        store.setValue(ConversationPreferences.APPROVAL, selectedApproval.wire());
+        store.setValue(ConversationPreferences.MODEL, selectedModelId == null ? "" : selectedModelId);
+        store.setValue(ConversationPreferences.EFFORT, selectedEffort == null ? "" : selectedEffort.wire());
+        CodexPlugin.flushPreferences();
+        notifyStateChanged();
+    }
+
+    JSONObject snapshotState() {
+        final JSONObject state = new JSONObject();
+        state.put("mode", modeIndex); state.put("approval", selectedApproval.wire());
+        state.put("model", selectedModelId == null ? "" : selectedModelId);
+        state.put("effort", selectedEffort == null ? "" : selectedEffort.wire());
+        state.put("draft", input.getText());
+        return state;
+    }
+
+    void restoreChoices(final JSONObject state) {
+        if (state == null) { return; }
+        setMode(Math.max(0, Math.min(MODE_PLAN, state.optInt("mode", modeIndex))));
+        for (int i = 0; i < APPROVAL_VALUES.length; i++) {
+            if (APPROVAL_VALUES[i].wire().equals(state.optString("approval", ""))) { setApproval(i); }
+        }
+        final String model = state.optString("model", "");
+        modelChosen = !model.isEmpty();
+        applyModelSelection(model.isEmpty() ? null : model, model.isEmpty() ? DEFAULT_MODEL_LABEL : model,
+                ReasoningEffort.fromWire(state.optString("effort", "")));
+        setDraft(state.optString("draft", ""));
+    }
+
     /** UI thread only: menu of the mode selector. */
     private void showModeMenu() {
         final Menu menu = new Menu(modeItem.getParent());
@@ -2167,6 +2250,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                 public void widgetSelected(final SelectionEvent event) {
                     if (item.getSelection()) {
                         setMode(index);
+                        rememberChoices();
                     }
                 }
             });
@@ -2187,6 +2271,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                 public void widgetSelected(final SelectionEvent event) {
                     if (item.getSelection()) {
                         setApproval(index);
+                        rememberChoices();
                     }
                 }
             });
@@ -3145,6 +3230,11 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                 planPanel.setDocumentText(item.text());
                 planTab.setText("Plan ●");
             }
+            if (item.isType("commandExecution")) {
+                bubble.setCommandOutput(true);
+                final String output = item.raw().optString("aggregatedOutput", "");
+                if (!output.isEmpty()) { bubble.ensureInfoStream(); bubble.setInfoStreamText(output); }
+            }
             bubble.setInfoStatus(humanStatus(item.status()));
         }
         history.reflow(true);
@@ -3157,7 +3247,13 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         if (item.isType("userMessage")) {
             return history.addBubble(ChatBubble.Kind.USER, messageText(item), reflow);
         }
-        return history.addBubble(ChatBubble.Kind.INFO, describeItem(item), reflow);
+        final ChatBubble bubble = history.addBubble(ChatBubble.Kind.INFO, describeItem(item), reflow);
+        if (item.isType("commandExecution")) {
+            bubble.setCommandOutput(true);
+            final String output = item.raw().optString("aggregatedOutput", "");
+            if (!output.isEmpty()) { bubble.ensureInfoStream(); bubble.setInfoStreamText(output); }
+        }
+        return bubble;
     }
 
     /**
@@ -3193,7 +3289,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         final String type = item.type() == null ? "item" : item.type();
         if ("commandExecution".equals(type)) {
             final String command = raw.optString("command", null);
-            return "⚙ Command" + (command == null ? "" : ": " + command);
+            return "⚙ Command" + (command == null ? "" : ": " + command.replace('\n', ' ').replace('\r', ' '));
         }
         if ("fileChange".equals(type)) {
             final JSONArray array = item.raw().getJSONArray("changes");
@@ -3319,6 +3415,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                 if (!bubble.hasInfoStream()) {
                     structural = true;
                 }
+                if (isCommandOutput) { bubble.setCommandOutput(true); }
                 bubble.ensureInfoStream();
                 bubble.appendInfoText(deltaText);
                 if (isPlan) {

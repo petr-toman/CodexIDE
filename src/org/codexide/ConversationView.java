@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import org.codexide.codex.model.CodexThread;
 import org.codexide.codex.model.ThreadItem;
 import org.codexide.codex.model.ThreadStartParams;
+import org.codexide.json.JSONObject;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.jface.action.Action;
 import org.eclipse.jface.action.IToolBarManager;
@@ -54,6 +55,10 @@ public final class ConversationView extends ViewPart {
 
     /** State saved by the previous run, consumed once by {@link #restoreFromWorkbenchState()}. */
     private IMemento restoreState;
+    private static final String MEMENTO_CHOICES = "choices";
+    private static final String LAST_CHAT = "chat.lastOpenState";
+    private Runnable savePending;
+    private JSONObject restoredChoices;
 
     /** UI thread only: the full (untruncated) conversation title currently shown on the tab. */
     private String conversationTitle;
@@ -79,6 +84,15 @@ public final class ConversationView extends ViewPart {
         setTitleImage(baseIcon);
         installSeenTracker();
         chat = new CodexChatComposite(parent, CodexPlugin.getDefault().session());
+        savePending = () -> {
+            if (chat != null && !chat.isDisposed()) { persistConversationState(); }
+        };
+        chat.setStateChangeListener(() -> {
+            if (!chat.isDisposed()) {
+                chat.getDisplay().timerExec(-1, savePending);
+                chat.getDisplay().timerExec(400, savePending);
+            }
+        });
         chat.setTurnStateListener(new CodexChatComposite.TurnStateListener() {
             @Override
             public void turnStarted() {
@@ -128,6 +142,7 @@ public final class ConversationView extends ViewPart {
             }
             if (payload.thread != null) {
                 chat.bindThread(payload.thread, payload.items);
+                chat.restoreChoices(readState("chat.thread." + payload.thread.id()));
             } else {
                 if (payload.outputSchema != null) {
                     chat.setNextTurnOutputSchema(payload.outputSchema);
@@ -154,12 +169,53 @@ public final class ConversationView extends ViewPart {
     @Override
     public void saveState(final IMemento memento) {
         super.saveState(memento);
-        final String threadId = chat == null || chat.isDisposed() ? null : chat.threadId();
-        if (threadId != null) {
-            memento.putString(MEMENTO_THREAD_ID, threadId);
+        // Unmaterialized views must keep their existing memento on the next shutdown.
+        final JSONObject state = chat != null && !chat.isDisposed() ? currentState() : readState(stateKey());
+        if (state != null) {
+            memento.putString(MEMENTO_THREAD_ID, state.optString("threadId", ""));
+            memento.putString(MEMENTO_TITLE, state.optString("title", ConversationViews.NEW_CONVERSATION_TITLE));
+            memento.putString(MEMENTO_CHOICES, state.toString());
+        } else if (restoreState != null) {
+            for (final String key : new String[] { MEMENTO_THREAD_ID, MEMENTO_TITLE, MEMENTO_CHOICES }) {
+                final String value = restoreState.getString(key);
+                if (value != null) { memento.putString(key, value); }
+            }
         }
-        if (conversationTitle != null && !conversationTitle.isEmpty()) {
-            memento.putString(MEMENTO_TITLE, conversationTitle);
+    }
+
+    private String stateKey() {
+        final String secondary = getViewSite().getSecondaryId();
+        return "chat.view." + (secondary == null ? "primary" : secondary);
+    }
+
+    private JSONObject currentState() {
+        final JSONObject state = chat.snapshotState();
+        state.put("threadId", chat.threadId() == null ? "" : chat.threadId());
+        state.put("title", conversationTitle == null ? ConversationViews.NEW_CONVERSATION_TITLE : conversationTitle);
+        return state;
+    }
+
+    private void persistConversationState() {
+        final JSONObject state = currentState();
+        final org.eclipse.jface.preference.IPreferenceStore store = CodexPlugin.getDefault().getPreferenceStore();
+        store.setValue(stateKey(), state.toString());
+        if (chat.threadId() != null) {
+            store.setValue("chat.thread." + chat.threadId(), state.toString());
+            store.setValue(LAST_CHAT, state.toString());
+        }
+        CodexPlugin.flushPreferences();
+    }
+
+    private static JSONObject readState(final String key) {
+        return parseState(CodexPlugin.getDefault().getPreferenceStore().getString(key));
+    }
+
+    private static JSONObject parseState(final String json) {
+        if (json == null || json.isEmpty()) { return null; }
+        try { return new JSONObject(json); }
+        catch (final RuntimeException ex) {
+            CodexPlugin.log(IStatus.WARNING, "Ignoring invalid saved Codex view state", ex);
+            return null;
         }
     }
 
@@ -173,8 +229,14 @@ public final class ConversationView extends ViewPart {
     private void restoreFromWorkbenchState() {
         final IMemento memento = restoreState;
         restoreState = null;
-        final String savedTitle = memento == null ? null : memento.getString(MEMENTO_TITLE);
-        final String savedThreadId = memento == null ? null : memento.getString(MEMENTO_THREAD_ID);
+        restoredChoices = memento == null ? null : parseState(memento.getString(MEMENTO_CHOICES));
+        if (restoredChoices == null) { restoredChoices = readState(stateKey()); }
+        if (restoredChoices == null && getViewSite().getSecondaryId() == null) { restoredChoices = readState(LAST_CHAT); }
+        final String savedTitle = memento != null && memento.getString(MEMENTO_TITLE) != null
+                ? memento.getString(MEMENTO_TITLE) : restoredChoices == null ? null : restoredChoices.optString("title", null);
+        final String savedThreadId = memento != null && memento.getString(MEMENTO_THREAD_ID) != null
+                ? memento.getString(MEMENTO_THREAD_ID) : restoredChoices == null ? null : restoredChoices.optString("threadId", null);
+        chat.restoreChoices(restoredChoices);
         applyTitle(savedTitle == null || savedTitle.isEmpty() ? ConversationViews.NEW_CONVERSATION_TITLE : savedTitle);
         if (savedThreadId == null || savedThreadId.isEmpty()) {
             restoreAsNewConversation();
@@ -189,13 +251,16 @@ public final class ConversationView extends ViewPart {
                     public void accept(final CodexThread thread, final List<ThreadItem> items) {
                         if (!chat.isDisposed()) {
                             chat.bindThread(thread, items);
+                            chat.restoreChoices(restoredChoices != null ? restoredChoices : readState("chat.thread." + thread.id()));
                         }
                     }
                 }, new Consumer<Exception>() {
                     @Override
                     public void accept(final Exception error) {
                         if (!chat.isDisposed()) {
-                            chat.postInfo("✖ Unable to reopen this conversation: " + error.getMessage());
+                            chat.postInfo("Unable to reopen the saved conversation: " + error.getMessage()
+                                    + "\nStarting a new conversation; older conversations remain in History.");
+                            restoreAsNewConversation();
                         }
                     }
                 });
@@ -210,7 +275,9 @@ public final class ConversationView extends ViewPart {
         whenConnected(new Runnable() {
             @Override
             public void run() {
-                chat.startNewThread(params, null, false, null);
+                chat.startNewThread(params, null, CodexPlugin.getDefault().getPreferenceStore()
+                        .getInt(ConversationPreferences.MODE) == 3, null);
+                chat.restoreChoices(restoredChoices);
             }
         });
     }
@@ -500,6 +567,10 @@ public final class ConversationView extends ViewPart {
         conversationTitle = title;
         setPartName(truncateTitle(title));
         setTitleToolTip(title);
+        if (chat != null && !chat.isDisposed() && savePending != null) {
+            chat.getDisplay().timerExec(-1, savePending);
+            chat.getDisplay().timerExec(400, savePending);
+        }
     }
 
     private static final int MAX_TITLE_LENGTH = 20;

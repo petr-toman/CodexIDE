@@ -25,7 +25,9 @@ final class BubbleFonts {
         bold = derive(display, baseData, SWT.BOLD, 0, null);
         italic = derive(display, baseData, SWT.ITALIC, 0, null);
         boldItalic = derive(display, baseData, SWT.BOLD | SWT.ITALIC, 0, null);
-        code = derive(display, baseData, SWT.NORMAL, 0, "Consolas");
+        final String platform = SWT.getPlatform();
+        code = derive(display, baseData, SWT.NORMAL, 0,
+                "cocoa".equals(platform) ? "Menlo" : "win32".equals(platform) ? "Consolas" : "Monospace");
         header1 = derive(display, baseData, SWT.BOLD, 5, null);
         header2 = derive(display, baseData, SWT.BOLD, 3, null);
         header3 = derive(display, baseData, SWT.BOLD, 1, null);

@@ -53,6 +53,9 @@ final class ChatBubble extends Composite {
     private Label infoLabel;
     private StyledText infoStreamWidget;
     private String infoDescription;
+    private boolean commandOutput;
+    private final TerminalOutput commandText = new TerminalOutput();
+    private String infoStatus;
     /** UI thread only: a throttled {@link #renderText()} is scheduled and not yet executed. */
     private boolean renderPending;
 
@@ -108,6 +111,27 @@ final class ChatBubble extends Composite {
             });
         }
         this.setBackgroundMode(SWT.INHERIT_NONE);
+        final Composite header = new Composite(this, SWT.NONE);
+        header.setBackground(background);
+        header.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        final GridLayout headerLayout = new GridLayout(2, false);
+        headerLayout.marginWidth = 0; headerLayout.marginHeight = 0;
+        header.setLayout(headerLayout);
+        final Label author = new Label(header, SWT.NONE);
+        author.setText(kind == Kind.USER ? "You" : "Codex");
+        author.setFont(fonts.bold());
+        author.setBackground(background); author.setForeground(foreground);
+        author.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        final org.eclipse.swt.widgets.Link copy = new org.eclipse.swt.widgets.Link(header, SWT.NONE);
+        copy.setBackground(background); copy.setText("<a>Copy</a>");
+        copy.addListener(SWT.Selection, event -> {
+            if (text.length() == 0) { return; }
+            final org.eclipse.swt.dnd.Clipboard clipboard = new org.eclipse.swt.dnd.Clipboard(getDisplay());
+            try {
+                clipboard.setContents(new Object[] { text.toString() },
+                        new org.eclipse.swt.dnd.Transfer[] { org.eclipse.swt.dnd.TextTransfer.getInstance() });
+            } finally { clipboard.dispose(); }
+        });
         textWidget = new StyledText(this, SWT.WRAP | SWT.READ_ONLY);
         // Same opt-out for the StyledText, which the theme engine styles as well.
         textWidget.setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
@@ -295,18 +319,38 @@ final class ChatBubble extends Composite {
             return;
         }
         infoDescription = text;
-        infoLabel.setText(text);
+        refreshInfoLabel();
     }
 
     /** Appends a status suffix to an INFO line (e.g. "done"). */
     void setInfoStatus(final String status) {
-        if (infoLabel == null || infoLabel.isDisposed()) {
-            return;
-        }
-        if (status == null || status.isEmpty()) {
-            infoLabel.setText(infoDescription);
-        } else {
-            infoLabel.setText(infoDescription + " : " + status);
+        infoStatus = status;
+        refreshInfoLabel();
+    }
+
+    private void refreshInfoLabel() {
+        if (infoLabel == null || infoLabel.isDisposed()) { return; }
+        final String description = commandOutput && infoDescription.length() > 140
+                ? infoDescription.substring(0, 140) + "…" : infoDescription;
+        infoLabel.setText(description + (infoStatus == null || infoStatus.isEmpty() ? "" : " · " + infoStatus));
+        infoLabel.setToolTipText(infoDescription);
+        infoLabel.setForeground(getDisplay().getSystemColor("failed".equals(infoStatus) ? SWT.COLOR_DARK_RED : SWT.COLOR_DARK_GRAY));
+    }
+
+    void setCommandOutput(final boolean command) {
+        commandOutput = command;
+        refreshInfoLabel();
+        refreshCommandOutputVisibility();
+    }
+
+    void refreshCommandOutputVisibility() {
+        if (!commandOutput || isDisposed()) { return; }
+        final boolean visible = panel.isCommandOutputVisible();
+        if (visible && infoStreamWidget == null && !commandText.text().isEmpty()) { ensureInfoStream(); }
+        if (infoStreamWidget != null && !infoStreamWidget.isDisposed()) {
+            ((GridData) infoStreamWidget.getLayoutData()).exclude = !visible;
+            infoStreamWidget.setVisible(visible);
+            if (visible) { infoStreamWidget.setText(commandText.text()); }
         }
     }
 
@@ -315,22 +359,28 @@ final class ChatBubble extends Composite {
      * StyledText is lazily created below the info label on first call.
      */
     void appendInfoText(final String delta) {
-        if (delta == null || delta.isEmpty()) {
+        if (delta == null || delta.isEmpty()) { return; }
+        if (commandOutput) {
+            if (commandText.append(delta) && panel.isCommandOutputVisible()) {
+                ensureInfoStream();
+                infoStreamWidget.setText(commandText.text());
+            }
             return;
         }
-        if (infoStreamWidget == null || infoStreamWidget.isDisposed()) {
-            return;
-        }
+        if (infoStreamWidget == null || infoStreamWidget.isDisposed()) { return; }
         infoStreamText.append(delta);
-        // Incremental append: re-setting the whole buffer would be quadratic over the stream.
         infoStreamWidget.append(delta);
     }
 
     /** Replaces the whole streamed text of an INFO bubble (e.g. a completed plan). */
     void setInfoStreamText(final String text) {
-        if (text == null || infoStreamWidget == null || infoStreamWidget.isDisposed()) {
+        if (text == null) { return; }
+        if (commandOutput) {
+            commandText.clear(); commandText.append(text);
+            refreshCommandOutputVisibility();
             return;
         }
+        if (infoStreamWidget == null || infoStreamWidget.isDisposed()) { return; }
         if (text.contentEquals(infoStreamText)) {
             return;
         }
@@ -341,22 +391,29 @@ final class ChatBubble extends Composite {
 
     /** Returns whether this INFO bubble has a streaming text area initialized. */
     boolean hasInfoStream() {
-        return infoStreamWidget != null && !infoStreamWidget.isDisposed();
+        return commandOutput || infoStreamWidget != null && !infoStreamWidget.isDisposed();
     }
 
     /** Ensures the streaming StyledText exists (created lazily on first delta). */
     void ensureInfoStream() {
+        if (commandOutput && !panel.isCommandOutputVisible()) { return; }
         if (infoStreamWidget != null && !infoStreamWidget.isDisposed()) {
             return;
         }
         if (isDisposed()) {
             return;
         }
-        infoStreamWidget = new StyledText(this, SWT.WRAP | SWT.READ_ONLY);
+        infoStreamWidget = new StyledText(this, commandOutput
+                ? SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL : SWT.WRAP | SWT.READ_ONLY);
         infoStreamWidget.setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
         infoStreamWidget.setBackground(getDisplay().getSystemColor(SWT.COLOR_WIDGET_BACKGROUND));
         infoStreamWidget.setForeground(getDisplay().getSystemColor(SWT.COLOR_DARK_GRAY));
-        infoStreamWidget.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        final GridData streamData = new GridData(SWT.FILL, SWT.TOP, true, false);
+        if (commandOutput) {
+            streamData.heightHint = 144;
+            infoStreamWidget.setFont(fonts.code());
+        }
+        infoStreamWidget.setLayoutData(streamData);
         layout(true, true);
     }
 }
