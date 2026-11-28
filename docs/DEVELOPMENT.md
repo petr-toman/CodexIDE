@@ -1,6 +1,8 @@
 # Build and validation
 
-Prerequisites: JDK 21+, Maven 3.9+, access to Maven Central and Eclipse p2.
+Prerequisites: JDK 21+, Maven 3.9.x, access to Maven Central and Eclipse p2.
+CI pins Maven 3.9.11 (including its published SHA-512 verification) on all platforms;
+it does not use the runner's potentially incompatible default Maven.
 The API target is fixed to Eclipse 2025-12 / 4.38. Packaging resolves Linux x86_64,
 macOS Intel/Apple Silicon and Windows x86_64; this does not mean all native platforms were executed.
 

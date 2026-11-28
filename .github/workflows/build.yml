@@ -10,7 +10,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - run: mvn -B -f releng/pom.xml verify
+      - run: python scripts/ci-maven.py
       - run: xvfb-run -a bash scripts/test.sh --ui
       - uses: actions/upload-artifact@v4
         with:
@@ -34,6 +34,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.x'
-      - run: mvn -B -f releng/pom.xml verify
+      - run: python scripts/ci-maven.py
       - run: bash scripts/test.sh
         shell: bash
