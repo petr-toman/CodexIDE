@@ -1,5 +1,11 @@
 <h1 align="center">CODEXIDE</h1>
 
+> **Community fork (work in progress):** macOS CLI discovery, persistent settings/conversations,
+> compact command logs and a reproducible Eclipse build.
+> [Installation and limitations (Czech)](docs/INSTALL_CS.md) ·
+> [Build and testing](docs/DEVELOPMENT.md) · [Changes](CHANGELOG.md).
+> The description below is upstream's README. Its update-site URL installs upstream, not this fork.
+
 <p align="center">
   <strong>The OpenAI Codex agent, built right into Eclipse.</strong><br/>
   Chat, plan, refactor and review code with the full power of Codex without ever leaving your IDE.

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<plugin>
+  <extension point="org.eclipse.ui.startup"><startup class="org.codexide.CodexWorkbenchStartup"/></extension>
+  <extension point="org.eclipse.ui.views">
+    <category id="org.codexide.views" name="Codex"/>
+    <view id="org.codexide.conversationView" name="Codex Chat" category="org.codexide.views" class="org.codexide.ConversationView" allowMultiple="true" restorable="true" icon="icons/codex.png"/>
+    <view id="org.codexide.historyView" name="Codex History" category="org.codexide.views" class="org.codexide.ConversationHistoryView" restorable="true" icon="icons/codex.png"/>
+  </extension>
+  <extension point="org.eclipse.ui.perspectiveExtensions">
+    <perspectiveExtension targetID="*">
+      <view id="org.codexide.conversationView" relative="org.eclipse.ui.editorss" relationship="right" ratio="0.7" visible="false"/>
+      <viewShortcut id="org.codexide.conversationView"/><viewShortcut id="org.codexide.historyView"/>
+    </perspectiveExtension>
+  </extension>
+  <extension point="org.eclipse.ui.preferencePages">
+    <page id="org.codexide.preferences" name="Codex" class="org.codexide.AccountPreferencePage"/>
+    <page id="org.codexide.connection" name="Connection and Appearance" category="org.codexide.preferences" class="org.codexide.ConnectionPreferencePage"/>
+    <page id="org.codexide.configuration" name="New Conversation Configuration" category="org.codexide.preferences" class="org.codexide.CodexConfigPreferencePage"/>
+    <page id="org.codexide.prompts" name="Custom Prompts" category="org.codexide.preferences" class="org.codexide.CustomPromptsPreferencePage"/>
+    <page id="org.codexide.skills" name="Skills" category="org.codexide.preferences" class="org.codexide.SkillsPreferencePage"/>
+    <page id="org.codexide.experimental" name="Experimental Features" category="org.codexide.preferences" class="org.codexide.ExperimentalFeaturesPreferencePage"/>
+    <page id="org.codexide.audio" name="Audio Transcription" category="org.codexide.preferences" class="org.codexide.AudioTranscriptionPreferencePage"/>
+    <page id="org.codexide.windowsSandbox" name="Windows Sandbox" category="org.codexide.preferences" class="org.codexide.WindowsSandboxPreferencePage"/>
+  </extension>
+  <extension point="org.eclipse.ui.commands">
+    <category id="org.codexide.commands" name="Codex"/>
+    <command id="org.codexide.open" name="New Codex Conversation" categoryId="org.codexide.commands" defaultHandler="org.codexide.OpenCodexHandler"/>
+    <command id="org.codexide.editorAction" name="Codex Editor Action" categoryId="org.codexide.commands" defaultHandler="org.codexide.EditorCodexHandler"><commandParameter id="org.codexide.action" name="Action" optional="false"/></command>
+    <command id="org.codexide.resourceAction" name="Codex Resource Action" categoryId="org.codexide.commands" defaultHandler="org.codexide.ResourceCodexHandler"><commandParameter id="org.codexide.action" name="Action" optional="false"/></command>
+    <command id="org.codexide.analyzeException" name="Analyze Exception with Codex" defaultHandler="org.codexide.AnalyzeExceptionHandler"/>
+    <command id="org.codexide.sendProblemsToCodex" name="Send Problems to Codex" defaultHandler="org.codexide.SendProblemsToCodexHandler"/>
+  </extension>
+  <extension point="org.eclipse.ui.menus">
+    <menuContribution locationURI="menu:org.eclipse.ui.main.menu?after=additions"><menu id="org.codexide.menu" label="Codex"><command commandId="org.codexide.open" label="New Conversation"/><command commandId="org.eclipse.ui.views.showView" label="History"><parameter name="org.eclipse.ui.views.showView.viewId" value="org.codexide.historyView"/></command><command commandId="org.eclipse.ui.window.preferences" label="Settings…"><parameter name="preferencePageId" value="org.codexide.connection"/></command></menu></menuContribution>
+    <menuContribution locationURI="toolbar:org.eclipse.ui.main.toolbar?after=additions"><toolbar id="org.codexide.toolbar"><command commandId="org.codexide.open" label="Codex" icon="icons/codex.png" tooltip="New Codex conversation"/></toolbar></menuContribution>
+    <menuContribution locationURI="popup:org.eclipse.ui.popup.any?after=additions"><dynamic id="org.codexide.editorMenu" class="org.codexide.EditorCodexMenu"/></menuContribution>
+    <menuContribution locationURI="popup:org.eclipse.ui.console.ConsoleView?after=additions"><dynamic id="org.codexide.consoleMenu" class="org.codexide.ConsoleCodexMenu"/></menuContribution>
+    <menuContribution locationURI="popup:org.eclipse.ui.views.ProblemView?after=additions"><dynamic id="org.codexide.problemsMenu" class="org.codexide.ProblemsCodexMenu"/></menuContribution>
+  </extension>
+  <extension point="org.eclipse.core.resources.markers" id="codexProblem" name="Codex finding"><super type="org.eclipse.core.resources.problemmarker"/><persistent value="true"/></extension>
+</plugin>

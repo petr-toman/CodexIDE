@@ -78,23 +78,33 @@ public final class CodexPlugin extends AbstractUIPlugin {
     public void start(final BundleContext context) throws Exception {
         super.start(context);
         instance = this;
-        getPreferenceStore().setDefault(PREF_ENABLE_DESKTOP_BROWSER_TOOLS, false);
+        getPreferenceStore().setDefault(PREF_ENABLE_DESKTOP_BROWSER_TOOLS, true);
+        ConversationPreferences.initialize(getPreferenceStore());
         getPreferenceStore().setDefault(PREF_EXPERIMENTAL_FEATURE_OVERRIDES, "");
         AudioTranscriptionPreferences.initializeDefaults(getPreferenceStore());
         installJulBridge();
         // Software-rasterizing the plan icons is slow, so the whole set is built once here rather
         // than on first paint of a Plan tab.
         if (PlatformUI.isWorkbenchRunning()) {
-            PlanStepIcons.initialize(PlatformUI.getWorkbench().getDisplay());
-            // Connect eagerly so the model catalog (model names + supported reasoning efforts)
-            // is cached at plugin startup; every model selector then opens on cached data. The
-            // connection error, if any, is already logged by whenConnected.
-            whenConnected(new Consumer<Exception>() {
-                @Override
-                public void accept(final Exception error) {
-                    // Nothing to do: connecting fills the session's ModelCatalog.
-                }
+            final Display ui = PlatformUI.getWorkbench().getDisplay();
+            ui.asyncExec(() -> {
+                if (ui.isDisposed() || instance != this) { return; }
+                PlanStepIcons.initialize(ui);
+                whenConnected(error -> { /* model catalog is warmed on the session worker */ });
             });
+        }
+    }
+
+    /** Persist local choices immediately, rather than depending on a clean workbench shutdown. */
+    static void flushPreferences() {
+        final CodexPlugin plugin = getDefault();
+        if (plugin == null) { return; }
+        try {
+            if (plugin.getPreferenceStore() instanceof org.eclipse.jface.preference.IPersistentPreferenceStore) {
+                ((org.eclipse.jface.preference.IPersistentPreferenceStore) plugin.getPreferenceStore()).save();
+            }
+        } catch (final java.io.IOException ex) {
+            log(IStatus.WARNING, "Unable to persist Codex preferences", ex);
         }
     }
 

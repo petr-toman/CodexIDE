@@ -160,14 +160,10 @@ public final class CodexUiSession {
      */
     private CodexHarnessClient spawnAndInitialize() throws Exception {
         final CodexClientOptions options = new CodexClientOptions();
-        final String codexExecutable = System.getenv("CODEX_EXECUTABLE");
-        if (codexExecutable != null && !codexExecutable.isEmpty()) {
-            options.executable(codexExecutable);
-        }
-        if (!CodexPlugin.getDefault().getPreferenceStore()
-                .getBoolean(CodexPlugin.PREF_ENABLE_DESKTOP_BROWSER_TOOLS)) {
-            options.addArgument("-c").addArgument("mcp_servers.node_repl.enabled=false");
-        }
+        org.codexide.codex.CodexExecutable.configure(options, CodexPlugin.getDefault()
+                .getPreferenceStore().getString(ConversationPreferences.EXECUTABLE));
+        // Do not inject mcp_servers.node_repl.enabled=false: when node_repl is absent,
+        // this creates an invalid MCP entry and the server exits before initialization.
         // Out of the box request_user_input is only offered to the model in plan
         // collaboration mode; this feature also offers it in default mode, so the
         // agent can ask multiple-choice questions in every mode. Unknown feature
@@ -185,15 +181,29 @@ public final class CodexUiSession {
             options.addArgument("-c").addArgument(
                     "features." + override.getKey() + "=" + override.getValue());
         }
-        final CodexHarnessClient started = CodexHarnessClient.spawn(options, null);
+        final java.util.Deque<String> startupErrors = new java.util.ArrayDeque<String>();
+        final CodexHarnessClient started = CodexHarnessClient.spawn(options, line -> {
+            synchronized (startupErrors) {
+                if (startupErrors.size() == 8) { startupErrors.removeFirst(); }
+                startupErrors.addLast(line.length() > 500 ? line.substring(0, 500) : line);
+            }
+        });
         final SwtApprovalHandler approvals = new SwtApprovalHandler(display, CodexUiSession.this);
         started.setServerRequestHandler(approvals);
         started.start();
         // experimentalApi unlocks the experimental protocol surface, notably
         // turn/start.collaborationMode (plan mode with request_user_input questions).
-        started.initialize(
-                new ClientInfo("codex_eclipse", "Codex plugin for Eclipse", "1.4.0"),
-                new Capabilities().experimentalApi(true));
+        try {
+            started.initialize(
+                    new ClientInfo("codex_eclipse", "CodexIDE Community Fork", "1.4.1"),
+                    new Capabilities().experimentalApi(true));
+        } catch (final RuntimeException ex) {
+            started.close();
+            final String details;
+            synchronized (startupErrors) { details = String.join("\n", startupErrors); }
+            throw new java.io.IOException("Unable to initialize " + options.command().get(0)
+                    + ": " + ex.getMessage() + (details.isEmpty() ? "" : "\n" + details), ex);
+        }
         // One session-wide subscriber for the rolling rate-limit notification; the
         // snapshots fan out to every registered RateLimitsListener.
         started.addListener(new CodexEventListener() {
