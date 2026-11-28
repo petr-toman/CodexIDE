@@ -26,7 +26,7 @@ import org.eclipse.swt.widgets.Display;
 
 /**
  * Shared Codex client for all chat surfaces: one spawned App Server process,
- * one background executor for blocking calls, and a registry mapping thread
+ * a serial lane for ordinary calls, independent control/lifecycle lanes, and a registry mapping thread
  * ids to their open {@link ChatPeer} (used to route approvals and to focus an
  * already-open conversation instead of opening it twice).
  *
@@ -59,6 +59,35 @@ public final class CodexUiSession {
     private static final long RATE_LIMITS_REFRESH_INTERVAL_NANOS =
             TimeUnit.MINUTES.toNanos(RATE_LIMITS_REFRESH_INTERVAL_MINUTES);
 
+    public enum ConnectionState { CONNECTING, CONNECTED, DISCONNECTED }
+    public interface ConnectionListener { void connectionChanged(ConnectionState state); }
+    private final List<ConnectionListener> connectionListeners = new CopyOnWriteArrayList<>();
+    private volatile ConnectionState connectionState = ConnectionState.DISCONNECTED;
+    private volatile boolean closed;
+    private final java.util.concurrent.atomic.AtomicLong generation = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.ExecutorService lifecycleExecutor =
+            Executors.newSingleThreadExecutor(r -> daemon(r, "codex-lifecycle"));
+    private final java.util.concurrent.ExecutorService metadataExecutor =
+            Executors.newSingleThreadExecutor(r -> daemon(r, "codex-metadata"));
+    private final java.util.concurrent.ExecutorService controlExecutor =
+            Executors.newSingleThreadExecutor(r -> daemon(r, "codex-control"));
+    private static Thread daemon(final Runnable task, final String name) {
+        final Thread t = new Thread(task, name); t.setDaemon(true); return t;
+    }
+    public ConnectionState connectionState() { return connectionState; }
+    public boolean isConnected() {
+        final CodexHarnessClient current = client;
+        return connectionState == ConnectionState.CONNECTED && current != null && current.peer().isOpen();
+    }
+    public void addConnectionListener(final ConnectionListener listener) {
+        connectionListeners.add(listener); listener.connectionChanged(connectionState);
+    }
+    public void removeConnectionListener(final ConnectionListener listener) { connectionListeners.remove(listener); }
+    private void publishConnection(final ConnectionState state) {
+        connectionState = state;
+        for (final ConnectionListener listener : connectionListeners) { listener.connectionChanged(state); }
+    }
+
     private final Display display;
     private final ScheduledExecutorService executor;
     private final Map<String, ChatPeer> chats = new HashMap<String, ChatPeer>();
@@ -87,7 +116,15 @@ public final class CodexUiSession {
      */
     private volatile boolean appsSupported;
 
-    public CodexUiSession(final Display display) {
+    @FunctionalInterface
+    interface ClientFactory { CodexHarnessClient spawn(org.codexide.codex.StderrSink sink) throws java.io.IOException; }
+    private final ClientFactory clientFactory;
+
+    public CodexUiSession(final Display display) { this(display, null); }
+
+    /** In-memory app-server seam for deterministic connection/restart tests. */
+    CodexUiSession(final Display display, final ClientFactory factory) {
+        this.clientFactory = factory;
         this.display = display;
         this.executor = Executors.newSingleThreadScheduledExecutor(new ThreadFactory() {
             @Override
@@ -105,51 +142,37 @@ public final class CodexUiSession {
      * the failure.
      */
     public void connectAsync(final Consumer<Exception> done) {
-        executor.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    spawnAndInitialize();
-                    done.accept(null);
-                } catch (final Exception ex) {
-                    done.accept(ex);
-                }
-            }
-        });
+        reconnect(done);
     }
 
-    /**
-     * Tears down the current app-server process and spawns a fresh one (re-reading the experimental
-     * feature overrides applied as {@code -c features.*}), then invokes {@code done} on the
-     * background thread with null on success or the failure. On success every open conversation is
-     * asked to re-bind to the new process ({@link ChatPeer#onSessionRestarted()}).
-     *
-     * <p>
-     * The new process is brought up <em>before</em> the old one is closed, so a failed spawn leaves
-     * the existing connection untouched. An in-flight turn on the old process is lost. Runs on the
-     * same executor as every other client call, so it is serialized against them.
-     */
-    public void restart(final Consumer<Exception> done) {
-        executor.execute(new Runnable() {
-            @Override
-            public void run() {
-                final CodexHarnessClient previous = client;
-                try {
-                    spawnAndInitialize();
-                } catch (final Exception ex) {
-                    done.accept(ex);
-                    return;
+    /** Reconnect never waits behind metadata or turn RPCs, and never replays a user turn. */
+    public void restart(final Consumer<Exception> done) { reconnect(done); }
+
+    private void reconnect(final Consumer<Exception> done) {
+        lifecycleExecutor.execute(() -> {
+            if (closed) { return; }
+            final CodexHarnessClient previous = client;
+            generation.incrementAndGet();
+            rateLimitsRefreshPending.set(false);
+            modelCatalogRefreshPending.set(false);
+            publishConnection(ConnectionState.CONNECTING);
+            // Wake the old executor's pending RPC and cancel its approvals first.
+            // No queued operation is allowed to migrate to the fresh process.
+            if (previous != null) { previous.close(); }
+            try {
+                final CodexHarnessClient started = spawnAndInitialize();
+                if (closed) { started.close(); return; }
+                synchronized (this) {
+                    if (!started.peer().isOpen()) { throw new java.io.IOException("Codex closed during initialization"); }
+                    publishConnection(ConnectionState.CONNECTED);
                 }
-                if (previous != null) {
-                    try {
-                        previous.close();
-                    } catch (final RuntimeException ex) {
-                        LOGGER.log(Level.FINE, "Unable to close the previous app-server", ex);
-                    }
-                }
-                done.accept(null);
-                broadcastSessionRestarted();
+            } catch (final Exception ex) {
+                publishConnection(ConnectionState.DISCONNECTED);
+                done.accept(ex);
+                return;
             }
+            done.accept(null);
+            if (previous != null) { broadcastSessionRestarted(); }
         });
     }
 
@@ -160,6 +183,7 @@ public final class CodexUiSession {
      */
     private CodexHarnessClient spawnAndInitialize() throws Exception {
         final CodexClientOptions options = new CodexClientOptions();
+        if (clientFactory == null) {
         org.codexide.codex.CodexExecutable.configure(options, CodexPlugin.getDefault()
                 .getPreferenceStore().getString(ConversationPreferences.EXECUTABLE));
         // Do not inject mcp_servers.node_repl.enabled=false: when node_repl is absent,
@@ -181,21 +205,32 @@ public final class CodexUiSession {
             options.addArgument("-c").addArgument(
                     "features." + override.getKey() + "=" + override.getValue());
         }
+        }
         final java.util.Deque<String> startupErrors = new java.util.ArrayDeque<String>();
-        final CodexHarnessClient started = CodexHarnessClient.spawn(options, line -> {
+        final org.codexide.codex.StderrSink stderr = line -> {
             synchronized (startupErrors) {
                 if (startupErrors.size() == 8) { startupErrors.removeFirst(); }
                 startupErrors.addLast(line.length() > 500 ? line.substring(0, 500) : line);
             }
-        });
+        };
+        final CodexHarnessClient started = clientFactory == null ? CodexHarnessClient.spawn(options, stderr) : clientFactory.spawn(stderr);
         final SwtApprovalHandler approvals = new SwtApprovalHandler(display, CodexUiSession.this);
         started.setServerRequestHandler(approvals);
+        started.peer().setDisconnectHandler(error -> {
+            approvals.close();
+            synchronized (CodexUiSession.this) {
+                if (client != started || closed) { return; }
+                generation.incrementAndGet();
+                publishConnection(ConnectionState.DISCONNECTED);
+            }
+            for (final ChatPeer chat : chatSnapshot()) { chat.onSessionDisconnected(); }
+        });
         started.start();
         // experimentalApi unlocks the experimental protocol surface, notably
         // turn/start.collaborationMode (plan mode with request_user_input questions).
         try {
             started.initialize(
-                    new ClientInfo("codex_eclipse", "CodexIDE Community Fork", "1.4.1"),
+                    new ClientInfo("codex_eclipse", "CodexIDE Community Fork", "1.4.2"),
                     new Capabilities().experimentalApi(true));
         } catch (final RuntimeException ex) {
             started.close();
@@ -229,42 +264,34 @@ public final class CodexUiSession {
             }
         });
         client = started;
-        // Warm the model catalog while still on the connect worker, so the model
-        // selectors of the first opened surfaces find the cache already filled. A
-        // failure only logs: selectors fall back to refreshModelCatalog() retries.
-        modelCatalog.load(started);
-        // Voice mode support check, while still on the connect worker so every
-        // surface opened through whenConnected() knows whether to enable its mic
-        // button: the -c flag above only takes effect on codex versions that know
-        // the realtime_conversation feature, so read back its actual state.
-        try {
-            realtimeSupported = realtimeFeatureEnabled(started);
-        } catch (final RuntimeException ex) {
-            LOGGER.log(Level.FINE, "Realtime feature detection failed", ex);
-        }
-        // Auth mode: the connectors "apps" directory is a ChatGPT-web feature. Read it back here so
-        // every surface knows whether to attempt app/list at all (apiKey and amazonBedrock auth get
-        // a 403 from the upstream directory endpoint). A read failure is non-fatal: assume no apps.
-        try {
-            final org.codexide.codex.model.Account account = started.account().read(false);
-            appsSupported = account != null && "chatgpt".equals(account.type());
-        } catch (final RuntimeException ex) {
-            LOGGER.log(Level.FINE, "Account auth-mode detection failed", ex);
-            appsSupported = false;
-        }
+        realtimeSupported = false;
+        appsSupported = false;
+        // Optional catalog/account reads must not delay a usable connection.
+        executeMetadata(() -> {
+            modelCatalog.load(started);
+            boolean voice = false, apps = false;
+            try { voice = realtimeFeatureEnabled(started); }
+            catch (final RuntimeException ex) { LOGGER.log(Level.FINE, "Realtime detection failed", ex); }
+            try {
+                final org.codexide.codex.model.Account account = started.account().read(false);
+                apps = account != null && "chatgpt".equals(account.type());
+            } catch (final RuntimeException ex) { LOGGER.log(Level.FINE, "Account detection failed", ex); }
+            if (client == started && started.peer().isOpen() && !closed) {
+                realtimeSupported = voice; appsSupported = apps;
+                for (final ChatPeer chat : chatSnapshot()) { chat.onCapabilitiesLoaded(); }
+            }
+        });
         return started;
     }
 
     /** Notifies every open conversation that the app-server process was swapped. Any thread. */
     private void broadcastSessionRestarted() {
-        final java.util.List<ChatPeer> peers;
-        synchronized (this) {
-            peers = new java.util.ArrayList<ChatPeer>(chats.values());
-        }
-        for (final ChatPeer peer : peers) {
+        for (final ChatPeer peer : chatSnapshot()) {
             peer.onSessionRestarted();
         }
     }
+
+    private synchronized List<ChatPeer> chatSnapshot() { return new java.util.ArrayList<>(chats.values()); }
 
     /** Null until {@link #connectAsync} has completed successfully. */
     public CodexHarnessClient client() {
@@ -312,7 +339,7 @@ public final class CodexUiSession {
         if (client == null || !modelCatalogRefreshPending.compareAndSet(false, true)) {
             return;
         }
-        executor.execute(new Runnable() {
+        executeMetadata(new Runnable() {
             @Override
             public void run() {
                 modelCatalogRefreshPending.set(false);
@@ -362,7 +389,20 @@ public final class CodexUiSession {
 
     /** Runs a blocking client call off the UI thread (calls run in order). */
     public void execute(final Runnable task) {
-        executor.execute(task);
+        final long expected = generation.get();
+        executor.execute(() -> { if (!closed && generation.get() == expected) { task.run(); } });
+    }
+
+    /** Optional reads do not hold up conversation operations. */
+    private void executeMetadata(final Runnable task) {
+        final long expected = generation.get();
+        metadataExecutor.execute(() -> { if (!closed && generation.get() == expected) { task.run(); } });
+    }
+
+    /** Urgent cancellation has its own serial lane. Capture the client at the call site. */
+    public void executeControl(final Runnable task) {
+        final long expected = generation.get();
+        controlExecutor.execute(() -> { if (!closed && generation.get() == expected) { task.run(); } });
     }
 
     public synchronized void registerChat(final String threadId, final ChatPeer chat) {
@@ -493,7 +533,7 @@ public final class CodexUiSession {
         if (client == null || !rateLimitsRefreshPending.compareAndSet(false, true)) {
             return;
         }
-        executor.execute(new Runnable() {
+        executeMetadata(new Runnable() {
             @Override
             public void run() {
                 try {
@@ -511,6 +551,11 @@ public final class CodexUiSession {
     }
 
     public void close() {
+        closed = true;
+        generation.incrementAndGet();
+        lifecycleExecutor.shutdownNow();
+        controlExecutor.shutdownNow();
+        metadataExecutor.shutdownNow();
         synchronized (this) {
             stopRateLimitsRefreshTask();
         }

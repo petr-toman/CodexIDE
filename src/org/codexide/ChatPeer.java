@@ -27,6 +27,15 @@ public interface ChatPeer {
      */
     void onSessionRestarted();
 
+    /** EOF or crash, including while no RPC is pending. Any thread. */
+    void onSessionDisconnected();
+
+    /** A prompt is waiting for a user decision. Any thread, paired calls. */
+    void onWaitingForUser(boolean waiting);
+
+    /** Optional account/voice capabilities finished loading. Any thread. */
+    default void onCapabilitiesLoaded() { }
+
     /** Adds a discreet info line to the conversation. Callable from any thread. */
     void postInfo(String message);
 

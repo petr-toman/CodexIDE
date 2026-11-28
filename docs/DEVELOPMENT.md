@@ -1,6 +1,8 @@
 # Build and validation
 
-Prerequisites: JDK 21+, Maven 3.9+, access to Maven Central and Eclipse p2.
+Prerequisites: JDK 21+, Maven 3.9.x, access to Maven Central and Eclipse p2.
+CI pins Maven 3.9.11 (including its published SHA-512 verification) on all platforms;
+it does not use the runner's potentially incompatible default Maven.
 The API target is fixed to Eclipse 2025-12 / 4.38. Packaging resolves Linux x86_64,
 macOS Intel/Apple Silicon and Windows x86_64; this does not mean all native platforms were executed.
 
@@ -11,8 +13,8 @@ bash scripts/test.sh
 xvfb-run -a bash scripts/test.sh --ui
 ```
 
-Output: `repository/target/codexide-update-site-1.4.1-SNAPSHOT.zip` (Eclipse p2 archive).
-CI builds, runs both suites and attaches this ZIP. No API/SAP credentials are required for tests.
+Output: `repository/target/codexide-update-site-1.4.2-SNAPSHOT.zip` (Eclipse p2 archive).
+CI builds and tests on Linux (including native SWT), plus core/process smoke tests on macOS and Windows. Linux attaches this ZIP. No API/SAP credentials are required for tests.
 For PDE, import the root as an Existing Project into Workspace and run an Eclipse Application
 against a separate test workspace. Manifest, plugin.xml, .project and .classpath are included.
 
@@ -25,7 +27,31 @@ against a separate test workspace. Manifest, plugin.xml, .project and .classpath
 - incremental ANSI/OSC cleanup across deltas, control characters and bounded previews;
 - native SWT hidden-output behavior, toggling, viewport bounds and message header/copy rendering.
 
-## Manual acceptance on macOS and Windows
+## Recovery fault injection
+
+`RecoveryTests` uses an in-memory fake app-server and the actual transport/session scheduler:
+EOF without outstanding RPCs, cleanup after EOF, pending-call cancellation, timed-out mutation
+and late acknowledgement, urgent interrupt behind a hung ordinary RPC, restart, stale queued
+operations, and positive history matching against exact text/context. It verifies that a previous
+identical user message is not proof of delivery and that accepted delivery cannot regress.
+`RecoveryUiTests` checks native delivery controls and restarts the real session while an inline
+SWT approval is open. No test sends SAP writes or calls a paid model.
+
+Connection recovery never retries a user turn. Ordinary operations stay serial; metadata,
+interrupts and lifecycle each have a separate serial lane. Generation guards discard queued work
+from old processes. RPC acknowledgements use 5s (interrupt), 15s (initialize/account/model list),
+30s (ordinary calls), 60s (turn start/steer), and 120s (thread start/resume); these deadlines do not
+limit the duration of a streamed agent task.
+
+## Validation baseline (2026-11-28)
+
+Both implementation PRs are included in `main`. At the tested implementation head,
+GitHub Actions passed on Linux, macOS and Windows; native SWT execution is Linux only.
+The maintainer reported successful Eclipse testing before requesting the merge.
+That report is basic user acceptance, not a claim that every scenario/platform below was tested.
+SAP tools and paid models are not used by CI. Version 1.4.2 is still a beta.
+
+## Manual acceptance checklist for further builds
 
 1. Install in a disposable workspace, start from Finder/Dock, test Homebrew detection and a response.
 2. Change the executable in Preferences, reconnect, then test an invalid path and recovery.
@@ -37,6 +63,15 @@ against a separate test workspace. Manifest, plugin.xml, .project and .classpath
 7. Generate long terminal output; toggle Logs, scroll up during streaming and check approvals/errors
    and final answers. Also test a real long model answer.
 8. Read one ABAP report through the configured sap_adt MCP and compare with ADT.
+9. Kill `codex app-server` during a response. Expect disconnected status, stopped progress,
+   a paused queue and an editable composer. Reconnect; verify every open conversation reloads.
+10. Disconnect while a message is being accepted. Check its saved delivery card and history before
+    restoring a draft. Verify context and images survive. Do not expect a negative history lookup
+    to prove non-delivery. The plugin must never replay the task automatically.
+11. Stop a turn before its ID arrives and while an unrelated read is blocked. If the server never
+    confirms cancellation, use Reconnect; cancellation does not guarantee rollback of side effects.
+12. Reconnect while approving a command, with a question form open, and with two chat tabs.
+    Old approvals must disappear and must not approve commands on the new process.
 
 ## Follow-up work
 

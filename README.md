@@ -1,10 +1,16 @@
 <h1 align="center">CODEXIDE</h1>
 
-> **Community fork (work in progress):** macOS CLI discovery, persistent settings/conversations,
-> compact command logs and a reproducible Eclipse build.
-> [Installation and limitations (Czech)](docs/INSTALL_CS.md) ·
-> [Build and testing](docs/DEVELOPMENT.md) · [Changes](CHANGELOG.md).
-> The description below is upstream's README. Its update-site URL installs upstream, not this fork.
+> **Community fork — 1.4.2 beta:** improved macOS CLI discovery, persistent settings and
+> conversations, compact command logs, connection recovery and safe message restoration.
+> Both implementation iterations are included in `main`. Basic operation has been tested in
+> Eclipse by the maintainer (2026-11-28); this remains a beta, with ADT-specific integration planned.
+>
+> [Install and configure (Czech)](docs/INSTALL_CS.md) · [Build and testing](docs/DEVELOPMENT.md) ·
+> [Roadmap (Czech)](docs/ROADMAP_CS.md) · [Changes](CHANGELOG.md) ·
+> [Download builds](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain).
+>
+> Install this fork from its GitHub Actions **update-site archive**. The codexide.org/com update
+> sites belong to upstream and do not distribute these fork changes.
 
 <p align="center">
   <strong>The OpenAI Codex agent, built right into Eclipse.</strong><br/>
@@ -21,8 +27,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache 2.0" />
-  <img src="https://img.shields.io/badge/Eclipse-2025%2B-2C2255.svg" alt="Eclipse 2025+" />
-  <img src="https://img.shields.io/badge/Java-17%2B-orange.svg" alt="Java 17+" />
+  <img src="https://img.shields.io/badge/Eclipse-2025--12%2B-2C2255.svg" alt="Eclipse 2025-12+" />
+  <img src="https://img.shields.io/badge/Java-21%2B-orange.svg" alt="Java 21+" />
   <img src="https://img.shields.io/badge/dependencies-none-brightgreen.svg" alt="No dependencies" />
 </p>
 
@@ -32,7 +38,7 @@
 
 ## What is CODEXIDE?
 
-CODEXIDE is an open source Eclipse plugin that embeds the **OpenAI Codex agent** into the IDE. It drives the official [Codex App Server] https://developers.openai.com/codex/app-server) over JSON-RPC and reuses the account you already linked with the `codex` CLI — no separate window, no copy-paste, no context switching.
+CODEXIDE is an open source Eclipse plugin that embeds the **OpenAI Codex agent** into the IDE. It drives the official [Codex App Server](https://developers.openai.com/codex/app-server) over JSON-RPC and reuses the account you already linked with the `codex` CLI — no separate window, no copy-paste, no context switching.
 
 It is made of two independent layers, both in this repository:
 | Layers | Packages | |
@@ -58,11 +64,11 @@ Thanks for considering giving a small boost to an independent project trying to 
 
 ### Native Eclipse experience
 
-Codex lives in dockable views and in the menus you already use. It understands your open files, your selection and your projects, and works exactly where you do.
+Codex lives in dockable views with persistent conversation settings and drafts. Local workspace context is supported; editor actions remain primarily Java/file based. SAP ADT objects can be read through a configured MCP server, but dedicated ADT editor context and navigation are still on the roadmap.
 
 ### Agentic Plan mode
 
-Switch to **Plan Mode** and Codex explores your codebase in a read-only sandbox, then presents a step-by-step implementation plan without touching a single file. Review it, click **Execute plan**, and watch it come to life with live status.
+Switch to **Plan Mode** to request analysis and a step-by-step implementation plan in a local read-only sandbox. External MCP tools have their own permissions: the local sandbox does not enforce a read-only SAP connection. Review the plan, then use **Execute plan** to request implementation.
 
 <p align="center"><img src="https://codexide.org/images/plan.png" alt="Plan mode" width="406" height="443" /></p>
 
@@ -72,9 +78,9 @@ A **Changes** tab streams the running turn's cumulative unified diff, and *Open 
 
 <p align="center"><img src="https://codexide.org/images/compare.png" alt="Diff review"  /></p>
 
-### Codex in every menu
+### Editor and workspace actions
 
-Right-click a file, a selection, a resource or a console stack trace to run Codex actions.
+Supported editor and console context menus offer Codex actions. Java editor actions require a local workspace file; the same actions are not yet guaranteed for remote SAP ADT objects.
 
 <p align="center"><img src="https://codexide.org/images/menu.png" alt="Codex context menu"  /></p>
 
@@ -140,30 +146,55 @@ Pick your model, choose Code or Ask mode, set a reasoning effort, follow the liv
 
 ### Prerequisites
 
-1. **Codex CLI installed and signed in.** Install the OpenAI Codex CLI and run it once from a terminal so it opens the browser sign-in and links your ChatGPT account. CODEXIDE reuses that same session: if `codex` works in your terminal, it works in Eclipse. If the executable is not on the `PATH`, set the `CODEX_EXECUTABLE` environment variable.
-2. **Eclipse 2025 or newer**
+1. **Java 21+** to run the plugin, and a current Eclipse installation. The build target is
+   Eclipse 2025-12 / 4.38; use that release or newer.
+2. **Codex CLI installed and signed in.** Check `codex --version` and `codex login status`
+   in a terminal. The plugin reuses that CLI account and launches `codex app-server` over stdio.
+3. For SAP: Eclipse ADT and its MCP server must be configured separately. SAP is optional for
+   the core plugin.
 
-### From the update site
+### Install this fork
 
-1. **Help → Install New Software…**
+1. Open [Build and regression tests](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
+   and select a successful run for **main**. Download **CodexIDE-update-site** under Artifacts
+   (GitHub sign-in may be required).
+2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.2-SNAPSHOT.zip`.
+   If you already have a standalone update-site ZIP, use it directly.
+3. In Eclipse select **Help → Install New Software… → Add… → Archive…** and choose the
+   **inner update-site ZIP**. Select **CodexIDE Community Fork**, complete installation and restart.
+4. Open **Window → Show View → Other… → Codex → Codex Chat** if the view is not already visible.
+5. Configure the executable, startup view and logs in **Preferences → Codex → Connection and
+   Appearance** (on macOS: **Eclipse → Settings**). CLI discovery supports common Homebrew paths;
+   use **Browse… → Save and reconnect** for a custom installation.
 
-2. Click **Add…** next to *Work with*, name it `CODEXIDE` and paste this location:
-   
-   ```
-   https://www.codexide.com/eclipse/update
-   ```
+The feature keeps upstream's `org.codexide` identity and updates the existing plugin; it is not
+intended for side-by-side installation. If an existing upstream build blocks installation,
+uninstall only CodexIDE through **Installation Details**, restart, and install this archive.
+Keep the workspace and Codex account/configuration. Beta archives are unsigned.
 
-3. Tick the **CODEXIDE** feature. If the list looks empty, uncheck *Group items by category*, then click **Next**.
+There is currently no update site for this fork: **Check for Updates** against an upstream site
+will not deliver these changes. Install newer fork archives using the same Archive procedure.
 
-4. Confirm the install details and accept the terms of the license agreement, then click **Finish**.
+### Recovery and saved messages
 
-5. If a warning about unsigned or self-signed content appears, choose to trust it and continue, then restart Eclipse.
+- Connection status and **Reconnect** are visible in the composer. Reconnect reloads open
+  conversations and leaves the message queue paused; it never resubmits the interrupted task.
+- **Stop** has an independent control lane. If the server does not confirm it, reconnect.
+  Cancellation/reconnection does not undo work already performed.
+- Submission cards distinguish **Sending**, **Accepted**, **Failed** and **Delivery unknown**.
+  Accepted means the server received the message, not that the task finished.
+- Use **Check history** for an uncertain submission. A matching new record confirms acceptance;
+  no match does not prove non-delivery. **Edit as draft** restores text, attachment paths and the
+  original IDE context without overwriting an existing draft; sending is a separate action.
+- **Logs** toggles bounded, sanitized command-output previews. Errors and approvals stay visible.
 
-6. **Window → Show View → Other…** and pick a **Codex** view. You are ready to chat, plan and refactor without leaving your Eclipse IDE.
+### Validation and current limits
 
-Newer versions install from **Help → Check for Updates** once the site is registered.
-
-> **Not seeing any results?** Check that the update site URL is exact, that your machine can reach it (corporate proxies may block it), and that `codex` runs from your terminal so its authentication is in place.
+CI passes build/core/process tests on Linux, macOS and Windows, with native SWT tests on Linux.
+The maintainer also reported successful Eclipse testing on 2026-11-28. The automated suite uses
+fake app-servers, not a paid model or real SAP; a full platform/SAP scenario matrix is not claimed.
+Dedicated ADT context/navigation, MCP form elicitation, connection diagnostics and long-history
+virtualization remain [planned work](docs/ROADMAP_CS.md).
 
 ---
 
@@ -198,11 +229,10 @@ Turn turn = client.turns().start(thread.id(), "Run the tests and fix failures.")
 client.close();
 ```
 
-                                                                                                                |
 
 ---
 
-## Soure code layout
+## Source code layout
 
 ```
 org/codexide/            Eclipse plugin + SWT chat UI
@@ -215,7 +245,9 @@ org/codexide/json/       Bundled JSON library
 
 ## Who is behind it
 
-CODEXIDE is built and maintained by the developers at **[ILM Informatique](https://www.ilm-informatique.fr)**, the team behind [jOpenDocument](https://www.jopendocument.org) (a pure-Java library for reading, writing and generating OpenDocument files without OpenOffice or LibreOffice) and [OpenConcerto](https://www.openconcerto.org) (a free, open-source ERP and management software for small and medium businesses).
+This community fork is maintained by **Petr Toman** at [petr-toman/CodexIDE](https://github.com/petr-toman/CodexIDE). Fork changes and their validation are recorded in [CHANGELOG.md](CHANGELOG.md).
+
+The original CODEXIDE project is built and maintained by the developers at **[ILM Informatique](https://www.ilm-informatique.fr)**, the team behind [jOpenDocument](https://www.jopendocument.org) (a pure-Java library for reading, writing and generating OpenDocument files without OpenOffice or LibreOffice) and [OpenConcerto](https://www.openconcerto.org) (a free, open-source ERP and management software for small and medium businesses).
 
 AI coding agents have changed the way many developers work, but Eclipse was left behind: the available options were barely maintained, awkward to use, or stopped at a simple chat box. We use Eclipse every day and wanted the real thing : an agent that understands your files and projects, plans before it acts, and lets you review every change, right where you already code.
 

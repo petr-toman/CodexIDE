@@ -15,13 +15,17 @@ for p in sorted((repo/'p2/osgi/bundle').glob('*/*/*.jar')):
     if name.startswith('org.eclipse.swt.') and name != 'org.eclipse.swt.'+native+'.'+arch: continue
     jars.append(str(p))
 if not jars: raise SystemExit('Build the plugin with Maven/Tycho before running regression tests.')
-pathlib.Path('target/regression-classpath.txt').write_text(os.pathsep.join(['target/classes', 'target/regression-tests']+jars))
+classpath = os.pathsep.join(['target/classes', 'target/regression-tests']+jars)
+def quote(value): return '"'+value.replace('\\', '\\\\').replace('"', '\\"')+'"'
+pathlib.Path('target/regression-java.args').write_text('-cp\n'+quote(classpath)+'\n', encoding='utf-8')
+sources = [str(p) for p in sorted(pathlib.Path('tests').rglob('*.java'))]
+pathlib.Path('target/regression-compile.args').write_text('-encoding UTF-8\n-cp\n'+quote(classpath)+'\n-d target/regression-tests\n'+'\n'.join(quote(p) for p in sources)+'\n', encoding='utf-8')
 PY
-classpath=$(cat target/regression-classpath.txt)
-find tests -name '*.java' > target/regression-sources.txt
-javac -encoding UTF-8 -cp "$classpath" -d target/regression-tests @target/regression-sources.txt
-java -cp "$classpath" org.codexide.RegressionTests
-java -cp "$classpath" org.codexide.codex.ExecutableTests
+javac @target/regression-compile.args
+java @target/regression-java.args org.codexide.RegressionTests
+java @target/regression-java.args org.codexide.codex.ExecutableTests
+java @target/regression-java.args org.codexide.RecoveryTests
 if [[ "${1:-}" == "--ui" ]]; then
-  java -cp "$classpath" org.codexide.ChatUiTests
+  java @target/regression-java.args org.codexide.ChatUiTests
+  java @target/regression-java.args org.codexide.RecoveryUiTests
 fi

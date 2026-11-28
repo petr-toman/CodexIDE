@@ -3,3 +3,5 @@ bin/
 .settings/
 *.log
 test-results/
+
+.tycho-consumer-pom.xml

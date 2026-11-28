@@ -33,6 +33,8 @@ public final class JsonlConnection implements AutoCloseable {
     private final BufferedWriter writer;
     private final Object writeLock;
     private final AtomicBoolean running;
+    private final AtomicBoolean closed = new AtomicBoolean();
+    private final AtomicBoolean started = new AtomicBoolean();
     private final Thread readerThread;
 
     public JsonlConnection(final InputStream input, final OutputStream output, final LineHandler handler) {
@@ -53,7 +55,8 @@ public final class JsonlConnection implements AutoCloseable {
      * Starts the background reader thread. Safe to call once.
      */
     public void start() {
-        if (running.compareAndSet(false, true)) {
+        if (!closed.get() && started.compareAndSet(false, true)) {
+            running.set(true);
             readerThread.start();
         }
     }
@@ -65,6 +68,9 @@ public final class JsonlConnection implements AutoCloseable {
     public void send(final JSONObject message) throws IOException {
         final String encoded = message.toString();
         synchronized (writeLock) {
+            if (closed.get() || !running.get()) {
+                throw new IOException("Codex transport is closed");
+            }
             writer.write(encoded);
             writer.write('\n');
             writer.flush();
@@ -77,16 +83,12 @@ public final class JsonlConnection implements AutoCloseable {
 
     @Override
     public void close() {
-        if (!running.compareAndSet(true, false)) {
+        if (!closed.compareAndSet(false, true)) {
             return;
         }
-        try {
-            synchronized (writeLock) {
-                writer.flush();
-            }
-        } catch (final IOException ex) {
-            LOGGER.log(Level.FINE, "Error flushing writer during close", ex);
-        }
+        running.set(false);
+        // Never flush or wait for the writer lock during teardown. A broken child
+        // may have stopped reading stdin while a sender holds that lock.
         closeQuietly(input);
         closeQuietly(output);
         readerThread.interrupt();
@@ -120,6 +122,7 @@ public final class JsonlConnection implements AutoCloseable {
             } finally {
                 running.set(false);
                 handler.onTransportClosed();
+                close();
             }
         }
 

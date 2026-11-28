@@ -11,6 +11,7 @@ import org.codexide.json.JSONObject;
 final class PendingCall {
 
     private final CountDownLatch latch;
+    private boolean done;
     private volatile JSONObject result;
     private volatile JsonRpcError error;
 
@@ -18,12 +19,16 @@ final class PendingCall {
         this.latch = new CountDownLatch(1);
     }
 
-    void complete(final JSONObject value) {
+    synchronized void complete(final JSONObject value) {
+        if (done) { return; }
+        done = true;
         this.result = value;
         this.latch.countDown();
     }
 
-    void fail(final JsonRpcError value) {
+    synchronized void fail(final JsonRpcError value) {
+        if (done) { return; }
+        done = true;
         this.error = value;
         this.latch.countDown();
     }

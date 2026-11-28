@@ -1,6 +1,22 @@
 # Community fork changes
 
-## 1.4.1 development — 2026-11-28
+Both iterations are integrated into `main` through [PR #1](https://github.com/petr-toman/CodexIDE/pull/1)
+and [PR #2](https://github.com/petr-toman/CodexIDE/pull/2). Eclipse testing was reported successful
+by the maintainer on 2026-11-28; version 1.4.2 remains a beta.
+
+## 1.4.2 beta — 2026-11-28
+
+- Detect transport crashes even between RPC calls; show connection state and Reconnect.
+- Release RPC callers, close EOF streams and dismiss old approvals on reconnect.
+- Give Stop and lifecycle operations independent serial lanes with operation-specific deadlines.
+- Preserve sent messages, attachments and IDE context with accepted/failed/unknown delivery states.
+- Reconcile positive history evidence and restore drafts explicitly, never replay user tasks.
+- Reload open threads; keep the message queue paused after interruption.
+- Ignore stale queued work and UI notifications from previous processes.
+- Add fake-server fault injection, native approval/delivery UI tests and macOS/Windows CI smoke jobs.
+- Clarify the separate permission boundary of external MCP tools in Plan mode.
+
+## 1.4.1 beta — 2026-11-28
 
 - Add PDE/Tycho metadata, feature/update-site packaging and CI to the published source snapshot.
 - Discover Codex from macOS Finder/Dock; add executable preferences and a JVM property override.
@@ -12,4 +28,6 @@
 - Add a persistent Logs toggle, bounded/sanitized command previews and scroll-follow control.
 - Add message author/copy headers, spacing and platform-appropriate monospace fonts.
 
-Build/core/SWT tests are automated. Real macOS/Windows workbench and SAP MCP acceptance remains manual.
+Build/core/process tests pass in CI on Linux, macOS and Windows; native SWT coverage runs on Linux.
+Automated tests use fake app-servers. The successful user Eclipse check does not imply that every
+platform/SAP workflow in the manual acceptance checklist has been exercised.

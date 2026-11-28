@@ -3,14 +3,14 @@ package org.codexide.codex.rpc;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -33,7 +33,17 @@ public final class JsonRpcPeer implements LineHandler, AutoCloseable {
     private static final Logger LOGGER = Logger.getLogger(JsonRpcPeer.class.getName());
 
     /** Default time a blocking call waits for a response. */
-    public static final long DEFAULT_TIMEOUT_MS = 600000L;
+    public static final long DEFAULT_TIMEOUT_MS = 30000L;
+
+    /** Protocol acknowledgements, not the duration of the agent's streamed work. */
+    public static long timeoutFor(final String method) {
+        if ("turn/interrupt".equals(method)) { return 5000L; }
+        if ("initialize".equals(method) || "model/list".equals(method)
+                || method.startsWith("account/") || method.startsWith("experimentalFeature/")) { return 15000L; }
+        if ("turn/start".equals(method) || "turn/steer".equals(method)) { return 60000L; }
+        if ("thread/start".equals(method) || "thread/resume".equals(method)) { return 120000L; }
+        return DEFAULT_TIMEOUT_MS;
+    }
 
     private static final int INTERNAL_ERROR_CODE = -32603;
 
@@ -41,6 +51,15 @@ public final class JsonRpcPeer implements LineHandler, AutoCloseable {
     private final AtomicInteger nextId;
     private final Map<Integer, PendingCall> pending;
     private final ExecutorService workerPool;
+
+    private final AtomicBoolean closed = new AtomicBoolean();
+    private volatile Consumer<Throwable> disconnectHandler;
+    private final Object lifecycleLock = new Object();
+    private volatile Throwable transportFailure;
+
+    /** Install before start; notified once on EOF even when no RPC is waiting. */
+    public void setDisconnectHandler(final Consumer<Throwable> handler) { disconnectHandler = handler; }
+    public boolean isOpen() { return !closed.get() && connection.isRunning(); }
 
     private volatile NotificationHandler notificationHandler;
     private volatile ServerRequestHandler serverRequestHandler;
@@ -69,7 +88,7 @@ public final class JsonRpcPeer implements LineHandler, AutoCloseable {
      * timeout elapses.
      */
     public JSONObject call(final String method, final JSONObject params) {
-        return call(method, params, DEFAULT_TIMEOUT_MS);
+        return call(method, params, timeoutFor(method));
     }
 
     /**
@@ -84,7 +103,10 @@ public final class JsonRpcPeer implements LineHandler, AutoCloseable {
         request.put("params", params == null ? new JSONObject() : params);
 
         final PendingCall call = new PendingCall();
-        pending.put(Integer.valueOf(id), call);
+        synchronized (lifecycleLock) {
+            if (closed.get()) { throw new JsonRpcException("Codex connection is closed", false); }
+            pending.put(Integer.valueOf(id), call);
+        }
         try {
             connection.send(request);
         } catch (final IOException ex) {
@@ -106,6 +128,7 @@ public final class JsonRpcPeer implements LineHandler, AutoCloseable {
             throw new JsonRpcException("Timed out waiting for response to '" + method + "'");
         }
         if (call.error() != null) {
+            if (closed.get()) { throw new JsonRpcException("Connection closed before response", true); }
             throw new JsonRpcException(call.error());
         }
         final JSONObject result = call.result();
@@ -178,10 +201,14 @@ public final class JsonRpcPeer implements LineHandler, AutoCloseable {
         final Object idValue = message.opt("id");
         final String method = message.optString("method", null);
         final JSONObject params = message.optJSONObject("params");
-        workerPool.execute(new ServerRequestTask(idValue, method, params));
+        if (!closed.get()) {
+            try { workerPool.execute(new ServerRequestTask(idValue, method, params)); }
+            catch (final java.util.concurrent.RejectedExecutionException ex) { /* closed concurrently */ }
+        }
     }
 
     private void sendResponse(final Object idValue, final JSONObject result, final JsonRpcError error) {
+        if (closed.get()) { return; }
         final JSONObject response = new JSONObject();
         response.put("id", idValue);
         if (error != null) {
@@ -198,29 +225,32 @@ public final class JsonRpcPeer implements LineHandler, AutoCloseable {
 
     @Override
     public void onTransportError(final Throwable error) {
+        transportFailure = error;
         LOGGER.log(Level.WARNING, "Transport error", error);
     }
 
     @Override
     public void onTransportClosed() {
-        final JsonRpcError closedError =
-                new JsonRpcError(INTERNAL_ERROR_CODE, "Connection closed before response", null);
-        final List<Integer> ids = new ArrayList<Integer>(pending.keySet());
-        final int count = ids.size();
-        int i = 0;
-        for (i = 0; i < count; i++) {
-            final PendingCall call = pending.remove(ids.get(i));
-            if (call != null) {
-                call.fail(closedError);
+        synchronized (lifecycleLock) {
+            if (!closed.compareAndSet(false, true)) { return; }
+            // Connection loss is ambiguous for mutations, unlike an explicit RPC error.
+            for (final PendingCall call : pending.values()) {
+                call.fail(new JsonRpcError(INTERNAL_ERROR_CODE, "Connection closed before response", null));
             }
+        }
+        workerPool.shutdownNow();
+        final Consumer<Throwable> handler = disconnectHandler;
+        if (handler != null) {
+            try { handler.accept(transportFailure); }
+            catch (final RuntimeException ex) { LOGGER.log(Level.WARNING, "Disconnect handler failed", ex); }
         }
     }
 
     @Override
     public void close() {
-        connection.close();
-        workerPool.shutdownNow();
+        // Wake blocked RPC callers before touching OS streams/process teardown.
         onTransportClosed();
+        connection.close();
     }
 
     private final class ServerRequestTask implements Runnable {
