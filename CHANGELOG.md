@@ -1,6 +1,14 @@
 # Community fork changes
 
-## 1.4.6 candidate — 2026-11-28
+## 1.4.7 candidate — 2026-11-28
+
+- Fix new conversations being created but remaining invisible when the last Codex tab was closed or a hidden Codex stack was restored. Revive the target stack and its ancestors in the active perspective, then ask the workbench to show/activate the moved part. Preserve the existing dock position.
+- Replace the oversized 32px main-toolbar icon with a 16px vector new-conversation icon. The toolbar and menu still call the same command; icon size was separate from the docking bug and already existed in 1.4.3.
+- Add a real OSGi/Eclipse workbench regression with an in-memory app-server, native visibility/bounds checks, registered New command, toolbar click, History double-click, closing all conversations and restoring the same saved workspace in a second process. The hidden-container case fails against the previous placement implementation.
+- Retain the raw CLI Configuration editor, TOML checks, local attachment requests and conversation appearance. Do not publish 1.4.6; exclude that rejected candidate from update channels alongside withdrawn 1.5.x.
+- Local real-workbench execution is Linux/GTK. Verify the reported scenario in the maintainer's macOS workspace before publishing 1.4.7.
+
+## 1.4.6 withdrawn candidate — 2026-11-28
 
 - Add Preferences → Codex → CLI Configuration: edit the actual user config.toml with its path and the official parameter-reference link. Works offline and respects CODEX_HOME.
 - Bundle TomlJ 2.2.0 with its licenses for local TOML 1.0 syntax/duplicate checks and error positions. Do not enforce Codex schemas or send config content to a model.

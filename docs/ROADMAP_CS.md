@@ -1,6 +1,6 @@
 # Další iterace CodexIDE
 
-## Aktuální iterace: 1.4.6
+## Aktuální iterace: oprava 1.4.7
 
 Verze 1.5.0 a 1.5.1 byly vráceny a zůstávají stažené. Na ověřenou 1.4.3 navázala 1.4.4
 pouze se sponkou; uživatel potvrdil funkční konverzaci i skutečné rozpoznání obrázku.
@@ -14,6 +14,11 @@ konverzaci v uživatelově Eclipse.
 Na uživatelsky vyzkoušenou 1.4.5 navazuje 1.4.6: obecný editor skutečného CLI `config.toml`,
 odkaz na parametry a lokální kontrola syntaxe. Připojení a spouštění MCP dál zajišťuje Codex.
 Slučování technických událostí do jedné karty zůstává na přání uživatele odložené.
+
+Kandidáta 1.4.6 uživatel odmítl: nové konverzace zůstávaly ve skrytém doku, dokud neotevřel
+starší konverzaci z historie. 1.4.7 zachovává editor TOML a opravuje zobrazení cílového kontejneru.
+Přidává skutečný workbench test před/po restartu a upravuje pouze velkou ikonu v hlavní liště.
+Před vydáním je nutné zopakovat scénář v uživatelově macOS Eclipse. 1.4.6 se nepublikuje.
 
 Níže uvedené větší integrace jsou návrhy pro pozdější samostatné iterace.
 

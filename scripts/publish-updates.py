@@ -26,7 +26,7 @@ TAG = re.compile(r"^v?(\d+\.\d+\.\d+)(?:[-+][A-Za-z0-9.-]+)?$")
 ASSET = re.compile(r"(?:update[-_]site).*\.zip$", re.IGNORECASE)
 # Withdrawn after user testing. Keep release assets/history, but never offer these builds
 # through beta/stable/latest again (including prerelease tag variants of the same version).
-WITHDRAWN_VERSIONS = frozenset({"1.5.0", "1.5.1"})
+WITHDRAWN_VERSIONS = frozenset({"1.4.6", "1.5.0", "1.5.1"})
 METADATA = {"p2.index", "content.jar", "content.xml", "content.xml.xz",
             "artifacts.jar", "artifacts.xml", "artifacts.xml.xz"}
 

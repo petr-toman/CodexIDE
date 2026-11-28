@@ -4,12 +4,15 @@ import java.util.List;
 
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.e4.ui.model.application.ui.advanced.MPerspective;
+import org.eclipse.e4.ui.model.application.ui.MUIElement;
 import org.eclipse.e4.ui.model.application.ui.advanced.MPlaceholder;
 import org.eclipse.e4.ui.model.application.ui.basic.MPart;
 import org.eclipse.e4.ui.model.application.ui.basic.MPartStack;
 import org.eclipse.e4.ui.model.application.ui.basic.MStackElement;
 import org.eclipse.e4.ui.model.application.ui.basic.MWindow;
 import org.eclipse.e4.ui.workbench.modeling.EModelService;
+import org.eclipse.e4.ui.workbench.modeling.EPartService;
+import org.eclipse.e4.ui.workbench.modeling.EPartService.PartState;
 import org.eclipse.ui.IViewPart;
 
 /**
@@ -61,8 +64,21 @@ final class CodexViewPlacement {
             if (!target.getChildren().contains(element)) {
                 target.getChildren().add(element);
             }
+            part.setVisible(true);
+            part.setToBeRendered(true);
+            element.setVisible(true);
             element.setToBeRendered(true);
+            // A closed/restored stack can still exist in the model with rendering or visibility
+            // disabled. Moving a live placeholder into it does not make that hierarchy visible.
+            // Revive only this part's branch in the active perspective, preserving user placement.
+            for (MUIElement parent = target; parent != null && parent != perspective; parent = parent.getParent()) {
+                parent.setVisible(true);
+                parent.setToBeRendered(true);
+            }
             target.setSelectedElement(element);
+            // Let the workbench renderer materialize/activate the moved part after reparenting.
+            final EPartService parts = view.getSite().getService(EPartService.class);
+            if (parts != null) { parts.showPart(part, PartState.ACTIVATE); }
         } catch (final Exception ex) {
             CodexPlugin.log(IStatus.WARNING, "Unable to place the Codex view next to the editors", ex);
         }

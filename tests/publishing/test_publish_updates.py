@@ -42,7 +42,7 @@ class PublisherTests(unittest.TestCase):
     def test_withdrawn_versions_never_reach_any_channel_or_download(self):
         good = archive("1.4.3.202611281548")
         versions = [release("v1.4.3", good, beta=False)]
-        for tag in ("v1.5.0", "v1.5.1", "1.5.0", "v1.5.1-beta.1"):
+        for tag in ("v1.4.6", "v1.4.6-beta.1", "v1.5.0", "v1.5.1", "1.5.0", "v1.5.1-beta.1"):
             bad = release(tag, b"broken", beta=False)
             # Withdrawal must happen before even validating/downloading an installer.
             bad["assets"].append({"name": "duplicate_update_site.zip"})

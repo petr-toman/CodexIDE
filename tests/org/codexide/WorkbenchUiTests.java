@@ -1,0 +1,240 @@
+package org.codexide;
+
+import java.lang.reflect.Field;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+
+import org.codexide.json.JSONArray;
+import org.codexide.json.JSONObject;
+import org.eclipse.e4.ui.model.application.ui.advanced.MPerspective;
+import org.eclipse.e4.ui.model.application.ui.basic.MPart;
+import org.eclipse.e4.ui.model.application.ui.basic.MPartStack;
+import org.eclipse.e4.ui.model.application.ui.basic.MWindow;
+import org.eclipse.e4.ui.workbench.modeling.EModelService;
+import org.eclipse.equinox.app.IApplication;
+import org.eclipse.equinox.app.IApplicationContext;
+import org.eclipse.jface.action.GroupMarker;
+import org.eclipse.jface.action.ICoolBarManager;
+import org.eclipse.jface.action.IMenuManager;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.graphics.Point;
+import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Control;
+import org.eclipse.swt.widgets.Display;
+import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.Table;
+import org.eclipse.swt.widgets.ToolBar;
+import org.eclipse.swt.widgets.ToolItem;
+import org.eclipse.ui.IPageLayout;
+import org.eclipse.ui.IPerspectiveFactory;
+import org.eclipse.ui.IViewPart;
+import org.eclipse.ui.IViewReference;
+import org.eclipse.ui.IWorkbenchPage;
+import org.eclipse.ui.IWorkbenchWindow;
+import org.eclipse.ui.PlatformUI;
+import org.eclipse.ui.application.ActionBarAdvisor;
+import org.eclipse.ui.application.IActionBarConfigurer;
+import org.eclipse.ui.application.IWorkbenchConfigurer;
+import org.eclipse.ui.application.IWorkbenchWindowConfigurer;
+import org.eclipse.ui.application.WorkbenchAdvisor;
+import org.eclipse.ui.application.WorkbenchWindowAdvisor;
+import org.eclipse.ui.handlers.IHandlerService;
+import org.osgi.framework.Bundle;
+import org.osgi.framework.FrameworkUtil;
+
+/** A real Eclipse/OSGi workbench, real registered views/command handlers and an in-memory server. */
+public final class WorkbenchUiTests implements IApplication {
+    private static final String PERSPECTIVE = "org.codexide.workbench.tests.perspective";
+    private static Throwable failure;
+    private static boolean restoredRun;
+    private static Fixture server;
+
+    public static final class Perspective implements IPerspectiveFactory {
+        @Override public void createInitialLayout(final IPageLayout layout) { layout.setEditorAreaVisible(true); }
+    }
+
+    private static final class Fixture implements AutoCloseable {
+        final java.io.PipedInputStream incoming = new java.io.PipedInputStream(65536);
+        final java.io.PipedOutputStream toClient = new java.io.PipedOutputStream(incoming);
+        final java.io.PipedInputStream requests = new java.io.PipedInputStream(65536);
+        final java.io.PipedOutputStream fromClient = new java.io.PipedOutputStream(requests);
+        final org.codexide.codex.CodexHarnessClient client = org.codexide.codex.CodexHarnessClient.attach(incoming, fromClient);
+        final AtomicInteger starts = new AtomicInteger();
+        Fixture() throws Exception {
+            final Thread thread = new Thread(() -> {
+                try {
+                    final var reader = new java.io.BufferedReader(new java.io.InputStreamReader(requests, java.nio.charset.StandardCharsets.UTF_8));
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        final JSONObject rpc = new JSONObject(line);
+                        if (!rpc.has("id")) { continue; }
+                        final String method = rpc.optString("method", "");
+                        final JSONObject result = new JSONObject();
+                        if ("thread/start".equals(method)) {
+                            result.put("thread", thread("new-test-" + starts.incrementAndGet()));
+                        } else if ("thread/list".equals(method)) {
+                            final JSONArray data = new JSONArray(); data.add(thread("existing-test")); result.put("data", data);
+                        } else if ("thread/read".equals(method) || "thread/resume".equals(method)) {
+                            final String id = rpc.optJSONObject("params").optString("threadId", "existing-test");
+                            result.put("thread", thread(id));
+                        }
+                        final JSONObject response = new JSONObject(); response.put("id", rpc.opt("id")); response.put("result", result);
+                        synchronized (toClient) {
+                            toClient.write((response.toString() + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8)); toClient.flush();
+                        }
+                    }
+                } catch (final Exception ex) { /* Test shutdown closes the pipe. */ }
+            }, "workbench-fake-app-server");
+            thread.setDaemon(true); thread.start();
+        }
+        private static JSONObject thread(final String id) {
+            return new JSONObject("{\"id\":\"" + id + "\",\"name\":\"Test conversation\",\"status\":{\"type\":\"idle\"},\"turns\":[]}");
+        }
+        @Override public void close() throws Exception { client.close(); toClient.close(); }
+    }
+
+    @Override public Object start(final IApplicationContext context) throws Exception {
+        final String[] args = (String[]) context.getArguments().get(IApplicationContext.APPLICATION_ARGS);
+        restoredRun = java.util.Arrays.asList(args).contains("--restore-test");
+        final Display display = PlatformUI.createDisplay();
+        try {
+            final Bundle host = FrameworkUtil.getBundle(CodexPlugin.class); host.start(Bundle.START_TRANSIENT);
+            final CodexPlugin plugin = CodexPlugin.getDefault();
+            plugin.getPreferenceStore().setValue(ConversationPreferences.REOPEN, false);
+            server = new Fixture();
+            final CodexUiSession session = new CodexUiSession(display, sink -> server.client);
+            final Field field = CodexPlugin.class.getDeclaredField("session"); field.setAccessible(true); field.set(plugin, session);
+            PlatformUI.createAndRunWorkbench(display, new WorkbenchAdvisor() {
+                @Override public String getInitialWindowPerspectiveId() { return PERSPECTIVE; }
+                @Override public void initialize(final IWorkbenchConfigurer configurer) { configurer.setSaveAndRestore(true); }
+                @Override public WorkbenchWindowAdvisor createWorkbenchWindowAdvisor(final IWorkbenchWindowConfigurer configurer) {
+                    return new WorkbenchWindowAdvisor(configurer) {
+                        @Override public void preWindowOpen() { configurer.setInitialSize(new Point(1050, 750)); configurer.setShowCoolBar(true); }
+                        @Override public ActionBarAdvisor createActionBarAdvisor(final IActionBarConfigurer bars) {
+                            return new ActionBarAdvisor(bars) {
+                                @Override protected void fillMenuBar(final IMenuManager menu) { menu.add(new GroupMarker("additions")); }
+                                @Override protected void fillCoolBar(final ICoolBarManager bar) { bar.add(new GroupMarker("additions")); }
+                            };
+                        }
+                    };
+                }
+                @Override public void postStartup() {
+                    display.asyncExec(() -> {
+                        try { exercise(display); }
+                        catch (final Throwable ex) { failure = ex; ex.printStackTrace(); }
+                        finally { PlatformUI.getWorkbench().close(); }
+                    });
+                }
+            });
+            if (failure != null) { return Integer.valueOf(1); }
+            System.out.println("PASS: real workbench " + (restoredRun ? "restored" : "fresh") + " docking, command, history, close/reopen and toolbar");
+            return IApplication.EXIT_OK;
+        } finally { if (server != null) { server.close(); } display.dispose(); }
+    }
+    @Override public void stop() { }
+
+    private static void pump(final Display display, final BooleanSupplier done, final String message) throws Exception {
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            while (display.readAndDispatch()) { }
+            if (done.getAsBoolean()) { return; }
+            Thread.sleep(10);
+        }
+        throw new AssertionError(message);
+    }
+    private static List<IViewReference> chats(final IWorkbenchPage page) {
+        return java.util.Arrays.stream(page.getViewReferences()).filter(ref -> ConversationView.ID.equals(ref.getId())).toList();
+    }
+    private static void requireVisible(final IWorkbenchPage page, final IViewPart view, final String message) {
+        final MPart part = view.getSite().getService(MPart.class);
+        final Control widget = (Control) part.getWidget();
+        RegressionTests.require(page.isPartVisible(view) && widget != null && widget.isVisible()
+                && widget.getSize().x > 0 && widget.getSize().y > 0, message + " (native widget must be visible with non-zero bounds)");
+    }
+    private static void openNew(final IWorkbenchWindow window, final Display display) throws Exception {
+        final IWorkbenchPage page = window.getActivePage();
+        final int before = chats(page).size(), starts = server.starts.get();
+        window.getService(IHandlerService.class).executeCommand("org.codexide.open", null);
+        pump(display, () -> chats(page).size() == before + 1 && server.starts.get() == starts + 1, "new command completes once");
+        final IViewPart active = page.getActivePart() instanceof IViewPart view ? view : null;
+        RegressionTests.require(active instanceof ConversationView, "new command activates the conversation");
+        requireVisible(page, active, "new conversation is docked immediately");
+    }
+    private static void closeChats(final IWorkbenchPage page) {
+        for (final IViewReference ref : chats(page)) { page.hideView(ref); }
+    }
+    private static MPartStack stack(final IWorkbenchWindow window) {
+        final EModelService models = window.getService(EModelService.class);
+        final MWindow modelWindow = window.getService(MWindow.class);
+        final MPerspective perspective = models.getActivePerspective(modelWindow);
+        final var stacks = models.findElements(perspective, "org.codexide.viewStack", MPartStack.class, null);
+        if (!stacks.isEmpty()) { return stacks.get(0); }
+        for (final MPartStack candidate : models.findElements(perspective, null, MPartStack.class, null)) {
+            for (final var child : candidate.getChildren()) {
+                if (child.getElementId() != null && child.getElementId().startsWith(ConversationView.ID)) { return candidate; }
+            }
+        }
+        return null;
+    }
+    private static void exercise(final Display display) throws Exception {
+        final IWorkbenchWindow window = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
+        final IWorkbenchPage page = window.getActivePage();
+        closeChats(page);
+        if (restoredRun) {
+            final MPartStack restored = stack(window);
+            RegressionTests.require(restored != null && !restored.isVisible() && !restored.isToBeRendered(),
+                    "second process restores the saved hidden Codex container");
+        }
+        openNew(window, display);
+        closeChats(page);
+        final MPartStack hidden = stack(window);
+        RegressionTests.require(hidden != null, "placement created the shared stack");
+        hidden.setVisible(false); hidden.setToBeRendered(false);
+        openNew(window, display);
+        openNew(window, display);
+        final ToolItem toolbarNew = findNewTool(window.getShell());
+        RegressionTests.require(toolbarNew != null && toolbarNew.getImage() != null, "main toolbar has the new-conversation action");
+        RegressionTests.require(toolbarNew.getImage().getBounds().width == 16 && toolbarNew.getImage().getBounds().height == 16,
+                "main toolbar uses the same logical 16px HiDPI icon as view toolbars");
+        final int previous = chats(page).size(), starts = server.starts.get();
+        toolbarNew.notifyListeners(SWT.Selection, new Event());
+        pump(display, () -> chats(page).size() == previous + 1 && server.starts.get() == starts + 1, "toolbar starts exactly one visible conversation");
+        requireVisible(page, (IViewPart) page.getActivePart(), "toolbar opens a visible conversation");
+        closeChats(page);
+
+        final IViewPart history = page.showView(ConversationHistoryView.ID);
+        pump(display, () -> history.getSite().getService(MPart.class).getWidget() != null, "history materializes");
+        final Table table = findTable((Composite) history.getSite().getService(MPart.class).getWidget());
+        pump(display, () -> table.getItemCount() > 0, "history loads fake stored conversation");
+        table.setSelection(0);
+        final Event doubleClick = new Event(); doubleClick.item = table.getItem(0);
+        table.notifyListeners(SWT.DefaultSelection, doubleClick);
+        pump(display, () -> !chats(page).isEmpty(), "double-click history opens a conversation");
+        requireVisible(page, (IViewPart) page.getActivePart(), "history conversation is visible");
+        openNew(window, display);
+        closeChats(page); page.hideView(history);
+        // Persist the exact hidden-container case, then test it in a separate workbench process.
+        final MPartStack saved = stack(window);
+        if (saved != null) { saved.setVisible(false); saved.setToBeRendered(false); }
+    }
+    private static ToolItem findNewTool(final Composite parent) {
+        for (final Control child : parent.getChildren()) {
+            if (child instanceof ToolBar toolbar) {
+                for (final ToolItem item : toolbar.getItems()) {
+                    if ("New Codex conversation".equals(item.getToolTipText())) { return item; }
+                }
+            }
+            if (child instanceof Composite nested) { final ToolItem found = findNewTool(nested); if (found != null) { return found; } }
+        }
+        return null;
+    }
+    private static Table findTable(final Composite parent) {
+        for (final Control child : parent.getChildren()) {
+            if (child instanceof Table table) { return table; }
+            if (child instanceof Composite nested) { final Table table = findTable(nested); if (table != null) { return table; } }
+        }
+        return null;
+    }
+}

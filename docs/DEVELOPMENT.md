@@ -13,7 +13,7 @@ bash scripts/test.sh
 xvfb-run -a bash scripts/test.sh --ui
 ```
 
-Output: `repository/target/codexide-update-site-1.4.6-SNAPSHOT.zip` (Eclipse p2 archive).
+Output: `repository/target/codexide-update-site-1.4.7-SNAPSHOT.zip` (Eclipse p2 archive).
 CI builds and tests on Linux (including native SWT), plus core/process smoke tests on macOS and Windows. Linux attaches this ZIP. No API/SAP credentials are required for tests.
 For PDE, import the root as an Existing Project into Workspace and run an Eclipse Application
 against a separate test workspace. Manifest, plugin.xml, .project and .classpath are included.
@@ -101,9 +101,9 @@ The maintainer reported real-model image/CSV/PDF success in 1.4.4; verify 1.4.5 
 `ChatUiTests` covers collapsed streamed details, individual disclosure with Logs off, global Logs,
 bounded previews, full command descriptions, visible failed summaries, scroll-follow and
 light/dark palette ownership. `RecoveryUiTests` keeps uncertain-delivery controls available
-while accepted rows hide disabled actions. No production dock/view lifecycle files changed.
+while accepted rows hide disabled actions. The 1.4.5 appearance change did not modify production dock/view lifecycle files.
 
-## Raw CLI configuration regression (1.4.6 candidate)
+## Raw CLI configuration regression (retained in 1.4.7)
 
 `ConfigFileTests` runs on every platform with a real bundled TomlJ parser and temporary homes.
 It covers default/custom/relative CODEX_HOME resolution, comments and unknown keys, valid HTTP
@@ -119,3 +119,18 @@ The library in `lib/` is checksum-pinned, included on Bundle-ClassPath/PDE/test 
 packaged inside the plugin alongside both licenses. No downloads or Python are needed at runtime.
 Syntax checking uses TOML 1.0 only; Codex schema/model/MCP validation is intentionally separate.
 The page does not change conversation routing, MCP ownership, view lifecycle or reconnect policy.
+
+## Real workbench docking regression (1.4.7)
+
+`--ui` also runs `scripts/test-workbench.py` on Linux with the actual Tycho-resolved Eclipse
+bundles and the checksum-pinned Equinox launcher from Maven Central. It packages a test-only
+fragment/application outside the production installer and starts an isolated workspace twice.
+The fake JSON-RPC app-server avoids Codex login, real threads, SAP and paid model calls.
+
+The real registered New command and toolbar must each create exactly one active view with a
+visible native widget and non-zero bounds, including after all chats close, a target stack is
+explicitly hidden, and that hidden stack is saved/restored in another process. History's actual
+double-click listener is exercised too. The toolbar must expose a logical 16px image.
+Logs are retained under `target/workbench-tests/`. The hidden-stack assertion fails with the
+previous production placement code. These tests cover workbench/renderer behavior missing
+from the earlier widget-only suite; they do not replace a macOS user-workspace acceptance test.

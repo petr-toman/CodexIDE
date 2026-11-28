@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<fragment>
+  <extension point="org.eclipse.core.runtime.applications" id="application">
+    <application><run class="org.codexide.WorkbenchUiTests"/></application>
+  </extension>
+  <extension point="org.eclipse.ui.perspectives">
+    <perspective id="org.codexide.workbench.tests.perspective" name="Codex workbench test" class="org.codexide.WorkbenchUiTests$Perspective"/>
+  </extension>
+</fragment>

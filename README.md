@@ -1,7 +1,8 @@
 <h1 align="center">CODEXIDE</h1>
 
-> **User-tested baseline: 1.4.5. Current candidate on main: 1.4.6.**
-> Versions 1.5.0 and 1.5.1 are withdrawn. 1.4.6 adds a raw CLI configuration editor and local TOML syntax checking; check it in Eclipse before publication.
+> **User-tested baseline: 1.4.5. Current candidate on main: 1.4.7.**
+> Versions 1.5.0 and 1.5.1 are withdrawn; do not publish the rejected 1.4.6 candidate.
+> 1.4.7 retains the CLI configuration editor and fixes invisible new conversation tabs in hidden/restored docks. Verify it in Eclipse before publication.
 > The 1.5.x UI changes have been reverted from `main` after user testing. The beta/stable/latest
 > channels exclude those versions. If already installed, use Eclipse **Installation Details →
 > Installation History → Revert** to return to a configuration with 1.4.3; Check for Updates
@@ -218,7 +219,7 @@ or retrieve a build artifact:
 1. Open [Build and regression tests](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    and select a successful run for **main**. Download **CodexIDE-update-site** under Artifacts
    (GitHub sign-in may be required).
-2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.6-SNAPSHOT.zip`.
+2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.7-SNAPSHOT.zip`.
    If you already have a standalone update-site ZIP, use it directly.
 3. In Eclipse select **Help → Install New Software… → Add… → Archive…** and choose the
    **inner update-site ZIP**. Select **CodexIDE Community Fork**, complete installation and restart.
@@ -266,7 +267,7 @@ Manual Archive installation remains available as an alternative.
 - This iteration does not change view docking, new-conversation creation, MCP configuration,
   permissions, submission encoding or retry behavior.
 
-### Direct CLI configuration (1.4.6 candidate)
+### Direct CLI configuration (included in 1.4.7 candidate)
 
 Open **Preferences → Codex → CLI Configuration** to edit the real user-level `config.toml`.
 The page works without starting or connecting Codex, including when a broken config prevents

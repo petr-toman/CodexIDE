@@ -31,7 +31,7 @@ allow the branches/tags intended to publish, according to the repository's polic
 ## Withdrawn releases and current baseline
 
 The plugin source was restored to **1.4.3** before starting the narrow **1.4.4** paperclip iteration (user-tested), followed by **1.4.5 candidate**. Versions **1.5.0 and 1.5.1**
-were withdrawn after user testing. `WITHDRAWN_VERSIONS` in `scripts/publish-updates.py`
+were withdrawn after user testing; the rejected **1.4.6 candidate must not be published**. `WITHDRAWN_VERSIONS` in `scripts/publish-updates.py`
 excludes those version cores (including prerelease tag variants) before inspecting/downloading
 release assets. They never enter beta/stable/latest or the public releases manifest.
 Git history and original GitHub release assets remain available as archives.
@@ -58,11 +58,13 @@ qualifier. Do not overwrite binaries under an existing release/version. Publish 
 instead so cached p2 metadata continues to identify the same binaries. Archive-only releases
 without an installer are skipped; multiple installer ZIPs or malformed archives stop publication.
 
-## Publishing 1.4.6 after manual verification
+## Publishing 1.4.7 after manual verification
 
-First verify the CLI Configuration editor (load/check/save), new/existing conversations and local attachments in Eclipse. Then create
-tag/release **v1.4.6** from the 1.4.6 commit on `main` and attach
-**CodexIDE_1.4.6_update_site.zip**. Leave **Set as a pre-release** unchecked.
+Do not publish 1.4.6. First verify new conversations with all Codex tabs closed, after restarting
+with a hidden dock, via the main toolbar and after History double-click in macOS Eclipse.
+Also check the retained CLI Configuration editor (load/check/save) and local attachments. Then create
+tag/release **v1.4.7** from the 1.4.7 commit on `main` and attach
+**CodexIDE_1.4.7_update_site.zip**. Leave **Set as a pre-release** unchecked.
 One full release is included in **beta**, **stable** and **latest** automatically; do not
 publish separate beta/stable ZIPs or rebuild the same version with another qualifier.
 After the publication workflow succeeds, an existing 1.4.2 installation can use

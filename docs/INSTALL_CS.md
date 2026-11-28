@@ -1,4 +1,4 @@
-# CodexIDE Community Fork — instalace a provoz (1.4.6 kandidát)
+# CodexIDE Community Fork — instalace a provoz (1.4.7 kandidát)
 
 Fork vychází z openconcerto/CodexIDE. Používá původní Java/SWT rozhraní a stejný Codex app-server.
 Nepřidává další AI server ani nemění přihlášení k Codex CLI.
@@ -36,7 +36,20 @@ Před publikací nainstalujte ZIP přes **Install New Software → Add → Archi
 Eclipse a ověřte otevření nové i starší konverzace, odpověď s přílohami a rozbalení detailů.
 Vydání 1.4.5 nemění dokování, vznik konverzací, nastavení MCP ani formát odesílaných příloh.
 
-## CLI Configuration (nové v kandidátovi 1.4.6)
+## Oprava neviditelných konverzací (kandidát 1.4.7)
+
+Kandidáta 1.4.6 nepublikujte. Po zavření poslední konverzace mohl kontejner zůstat skrytý;
+nové konverzace pak vznikaly, ale objevily se až po otevření starší konverzace z historie.
+1.4.7 při otevření znovu zobrazí příslušnou větev dokovacího kontejneru a aktivuje pohled.
+Hlavní lišta má novou 16px vektorovou ikonu; původní 32px ikona byla samostatný problém.
+Není třeba mazat workspace ani konfiguraci CLI.
+
+Před publikací v macOS ověřte: zavřít všechny konverzace, restartovat Eclipse,
+**Codex → New Conversation**, opakované otevření, History → dvojklik, otevření tlačítkem
+v hlavní liště a zachování vlastního umístění doku. Linuxový test skutečného workbenche
+ověřuje čerstvý i obnovený workspace; macOS tím není plně ověřený.
+
+## CLI Configuration (součást kandidáta 1.4.7)
 
 1. Otevřete **Preferences → Codex → CLI Configuration** (macOS: Eclipse → Settings).
 2. Nad editorem je skutečná cesta k uživatelskému `config.toml` a klikací odkaz na
@@ -82,7 +95,7 @@ Další verze se nabídnou přes **Help → Check for Updates**. Automatické ko
 lze nastavit v **Install/Update → Automatic Updates**. Adresu je možné přidat i po instalaci ze ZIPu.
 
 Beta kanál obsahuje veřejně vydané beta i stabilní verze. Adresy `/updates/stable/` a
-`/updates/latest/` poskytují pouze stabilní vydání. Vydání `v1.4.6` publikujte po ověření
+`/updates/latest/` poskytují pouze stabilní vydání. Kandidáta `v1.4.7` publikujte až po ověření
 bez příznaku pre-release; po úspěšném nasazení se stejný balíček objeví v obou kanálech. Postup popisuje [PUBLISHING.md](PUBLISHING.md).
 
 ## Instalace ZIP
@@ -93,7 +106,7 @@ Případně lze použít artefakt sestavení:
 1. Na [GitHub Actions](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    otevřete úspěšný běh větve **main** a stáhněte artefakt **CodexIDE-update-site**.
    Stažení může vyžadovat přihlášení ke GitHubu. Rozbalte vnější ZIP: uvnitř je instalační
-   `codexide-update-site-1.4.6-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
+   `codexide-update-site-1.4.7-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
 2. Eclipse → **Help → Install New Software… → Add… → Archive…** a vyberte ZIP update site.
 3. Zvolte **CodexIDE Community Fork**, potvrďte instalaci a restartujte Eclipse.
 4. Pokud již nainstalovaný upstream blokuje aktualizaci, odinstalujte pouze CodexIDE v
