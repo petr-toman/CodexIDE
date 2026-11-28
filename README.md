@@ -1,8 +1,8 @@
 <h1 align="center">CODEXIDE</h1>
 
-> **User-tested baseline: 1.4.7. Current candidate on main: 1.4.8.**
+> **User-tested baseline: 1.4.8. Current candidate on main: 1.4.9.**
 > Versions 1.5.0 and 1.5.1 are withdrawn; do not publish the rejected 1.4.6 candidate.
-> 1.4.7 docking was verified by the maintainer. 1.4.8 adds mode help and explicit CLI model inheritance; verify this new candidate in Eclipse before publication.
+> 1.4.8 was verified by the maintainer and published. 1.4.9 moves connection status/reconnect to the view toolbar; verify this new candidate in Eclipse before publication.
 > The 1.5.x UI changes have been reverted from `main` after user testing. The beta/stable/latest
 > channels exclude those versions. If already installed, use Eclipse **Installation Details →
 > Installation History → Revert** to return to a configuration with 1.4.3; Check for Updates
@@ -219,7 +219,7 @@ or retrieve a build artifact:
 1. Open [Build and regression tests](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    and select a successful run for **main**. Download **CodexIDE-update-site** under Artifacts
    (GitHub sign-in may be required).
-2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.8-SNAPSHOT.zip`.
+2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.9-SNAPSHOT.zip`.
    If you already have a standalone update-site ZIP, use it directly.
 3. In Eclipse select **Help → Install New Software… → Add… → Archive…** and choose the
    **inner update-site ZIP**. Select **CodexIDE Community Fork**, complete installation and restart.
@@ -267,7 +267,7 @@ Manual Archive installation remains available as an alternative.
 - This iteration does not change view docking, new-conversation creation, MCP configuration,
   permissions, submission encoding or retry behavior.
 
-### Direct CLI configuration (included in 1.4.8 candidate)
+### Direct CLI configuration
 
 Open **Preferences → Codex → CLI Configuration** to edit the real user-level `config.toml`.
 The page works without starting or connecting Codex, including when a broken config prevents
@@ -377,7 +377,7 @@ limitations under the License.
 
 <p align="center"><sub>Made in France with Love.</sub></p>
 
-### Conversation modes and model source (1.4.8 candidate)
+### Conversation modes and model source (since 1.4.8)
 
 | Mode | Local behavior |
 | --- | --- |
@@ -399,3 +399,14 @@ Settings are re-read before each new task, including after switching back from a
 Steering an active turn keeps that turn's model and permissions. A failed config lookup leaves
 an unsent message available for recovery instead of silently using an older model. Saving
 TOML does not itself restart Codex; other process-level settings may still require reconnect.
+
+### Connection toolbar (1.4.9 candidate)
+
+The conversation view's top-right toolbar now contains a connection/reconnect icon next to
+New/History/Stop. Its tooltip reports Codex CLI status: connecting, ready, working, waiting for
+your decision, interrupted connection or conversation recovery/error. Badges differ in shape
+as well as color. Click to reconnect, or use **View menu → Reconnect Codex**. The action is
+unavailable while reconnecting; it restarts the shared connection for all open conversations
+and may interrupt a running task. Drafts are kept and user tasks are never resent automatically.
+MCP status remains separate. The lower connection strip is removed in Eclipse; standalone SWT
+windows retain their existing label/button fallback.

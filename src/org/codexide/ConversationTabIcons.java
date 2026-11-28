@@ -204,6 +204,53 @@ final class ConversationTabIcons {
         });
     }
 
+    /** Connection/reconnect arrow with a status badge; logical 16px at every monitor zoom. */
+    static ImageDescriptor connectionDescriptor(final CodexConnectionAction.Indicator indicator) {
+        return descriptor(canvas -> {
+            final int color = switch (indicator) {
+                case READY -> DONE_COLOR;
+                case ERROR -> ERROR_COLOR;
+                case WAITING -> 0xB77900;
+                case CONNECTING -> 0x697586;
+                default -> 0x1672C4;
+            };
+            float px = 12.3f, py = 4.6f;
+            for (int i = 1; i <= 24; i++) {
+                final double angle = Math.toRadians(-38 + 292f * i / 24);
+                final float x = 8f + 5.5f * (float) Math.cos(angle);
+                final float y = 8f + 5.5f * (float) Math.sin(angle);
+                canvas.segment(px, py, x, y, .8f, color, 1f); px = x; py = y;
+            }
+            canvas.segment(10.2f, 4.4f, 12.7f, 4.8f, .7f, color, 1f);
+            canvas.segment(12.7f, 2.2f, 12.7f, 4.8f, .7f, color, 1f);
+            canvas.circle(11.8f, 11.6f, 3.8f, color, 1f);
+            switch (indicator) {
+                case READY -> {
+                    canvas.segment(9.7f, 11.6f, 11.1f, 13f, .6f, 0xFFFFFF, 1f);
+                    canvas.segment(11.1f, 13f, 13.8f, 10.4f, .6f, 0xFFFFFF, 1f);
+                }
+                case ERROR -> {
+                    canvas.segment(10.3f, 10.1f, 13.3f, 13.1f, .6f, 0xFFFFFF, 1f);
+                    canvas.segment(13.3f, 10.1f, 10.3f, 13.1f, .6f, 0xFFFFFF, 1f);
+                }
+                case WAITING -> {
+                    canvas.segment(10.6f, 10f, 10.6f, 13.2f, .6f, 0xFFFFFF, 1f);
+                    canvas.segment(13f, 10f, 13f, 13.2f, .6f, 0xFFFFFF, 1f);
+                }
+                case WORKING -> {
+                    canvas.segment(10.8f, 10f, 13f, 11.6f, .6f, 0xFFFFFF, 1f);
+                    canvas.segment(13f, 11.6f, 10.8f, 13.2f, .6f, 0xFFFFFF, 1f);
+                    canvas.segment(10.8f, 10f, 10.8f, 13.2f, .6f, 0xFFFFFF, 1f);
+                }
+                default -> {
+                    canvas.circle(10.3f, 11.6f, .6f, 0xFFFFFF, 1f);
+                    canvas.circle(11.9f, 11.6f, .6f, 0xFFFFFF, 1f);
+                    canvas.circle(13.5f, 11.6f, .6f, 0xFFFFFF, 1f);
+                }
+            }
+        });
+    }
+
     /** Toolbar icon "conversation list": three bulleted rows. */
     static ImageDescriptor listDescriptor() {
         return descriptor(new Painter() {

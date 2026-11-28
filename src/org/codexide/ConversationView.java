@@ -83,7 +83,11 @@ public final class ConversationView extends ViewPart {
         createIcons(parent.getDisplay());
         setTitleImage(baseIcon);
         installSeenTracker();
-        chat = new CodexChatComposite(parent, CodexPlugin.getDefault().session());
+        chat = new CodexChatComposite(parent, CodexPlugin.getDefault().session(), true);
+        final IToolBarManager toolbar = getViewSite().getActionBars().getToolBarManager();
+        toolbar.add(chat.connectionAction());
+        getViewSite().getActionBars().getMenuManager().add(chat.connectionAction());
+        getViewSite().getActionBars().updateActionBars();
         savePending = () -> {
             if (chat != null && !chat.isDisposed()) { persistConversationState(); }
         };
@@ -420,7 +424,7 @@ public final class ConversationView extends ViewPart {
 
     /**
      * View toolbar (shown in the tab bar while this tab is selected): "New conversation",
-     * "Conversation list", "Compact" and "Interrupt".
+     * "Conversation list" and "Interrupt". The connection action is added once the chat exists.
      */
     private void createToolbar() {
         final ISharedImages images = PlatformUI.getWorkbench().getSharedImages();

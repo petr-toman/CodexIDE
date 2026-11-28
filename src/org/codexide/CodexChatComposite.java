@@ -208,6 +208,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private final Button sendButton;
     private Label connectionLabel;
     private Button reconnectButton;
+    private final CodexConnectionAction connectionAction;
+    private boolean reconnectRequested;
     private CodexUiSession.ConnectionListener connectionListener;
     private boolean threadReady = true;
     private boolean stopWhenTurnStarts;
@@ -456,8 +458,14 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private boolean flushScheduled;
 
     public CodexChatComposite(final Composite parent, final CodexUiSession session) {
+        this(parent, session, false);
+    }
+
+    /** Eclipse hosts connection controls in its view toolbar; standalone shells retain the fallback. */
+    CodexChatComposite(final Composite parent, final CodexUiSession session, final boolean externalConnectionToolbar) {
         super(parent, SWT.NONE);
         this.session = session;
+        connectionAction = new CodexConnectionAction(this::reconnectConnection);
         this.realtimeController = new RealtimeSessionController(session, this);
         this.pushToTalkController = new PushToTalkController(this);
         setLayout(new GridLayout(1, false));
@@ -506,21 +514,16 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         final Composite inputArea = new Composite(sash, SWT.NONE);
         inputArea.setLayout(new GridLayout(1, false));
 
-        final Composite connectionBar = new Composite(inputArea, SWT.NONE);
-        connectionBar.setLayout(new GridLayout(2, false));
-        connectionBar.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-        connectionLabel = new Label(connectionBar, SWT.NONE);
-        connectionLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-        reconnectButton = new Button(connectionBar, SWT.PUSH);
-        reconnectButton.setText("Reconnect");
-        reconnectButton.addListener(SWT.Selection, event -> {
-            reconnectButton.setEnabled(false);
-            CodexPlugin.getDefault().restartSession(error -> {
-                if (isDisposed()) { return; }
-                if (error != null) { postInfo("✖ Reconnect failed. Check Preferences > Codex > Connection and retry."); }
-                updateConnectionUi();
-            });
-        });
+        if (!externalConnectionToolbar) {
+            final Composite connectionBar = new Composite(inputArea, SWT.NONE);
+            connectionBar.setLayout(new GridLayout(2, false));
+            connectionBar.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+            connectionLabel = new Label(connectionBar, SWT.NONE);
+            connectionLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+            reconnectButton = new Button(connectionBar, SWT.PUSH);
+            reconnectButton.setText("Reconnect");
+            reconnectButton.addListener(SWT.Selection, event -> reconnectConnection());
+        }
         attachmentsLabel = new Label(inputArea, SWT.NONE);
         final GridData attachData = new GridData(SWT.FILL, SWT.CENTER, true, false);
         attachData.exclude = true;
@@ -1223,25 +1226,56 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         });
     }
 
+    CodexConnectionAction connectionAction() { return connectionAction; }
+
+    /** Same shared-session restart as the original Reconnect button; never resends a user turn. */
+    private void reconnectConnection() {
+        if (reconnectRequested || session.connectionState() == CodexUiSession.ConnectionState.CONNECTING) { return; }
+        reconnectRequested = true;
+        updateConnectionUi();
+        try {
+            CodexPlugin.getDefault().restartSession(error -> {
+                if (isDisposed()) { return; }
+                reconnectRequested = false;
+                if (error != null) { postInfo("✖ Reconnect failed. Check Preferences > Codex > Connection and retry."); }
+                updateConnectionUi();
+            });
+        } catch (final RuntimeException ex) {
+            reconnectRequested = false;
+            LOGGER.log(Level.WARNING, "Unable to request Codex reconnect", ex);
+            postInfo("✖ Reconnect failed. Check Preferences > Codex > Connection and retry.");
+            updateConnectionUi();
+        }
+    }
+
     private void updateConnectionUi() {
-        if (connectionLabel == null || connectionLabel.isDisposed()) { return; }
+        if (isDisposed()) { return; }
         final CodexUiSession.ConnectionState state = session.connectionState();
+        final boolean connecting = reconnectRequested || state == CodexUiSession.ConnectionState.CONNECTING;
+        final boolean connected = session.isConnected();
         final boolean threadError = latestThreadStatus != null && "systemError".equals(latestThreadStatus.type());
-        connectionLabel.setText(state == CodexUiSession.ConnectionState.CONNECTING ? "Connecting…"
-                : !session.isConnected() ? "Connection interrupted"
+        final boolean error = !connected || !threadReady || threadError;
+        final boolean working = turnInProgress || latestThreadStatus != null && "active".equals(latestThreadStatus.type());
+        final String text = connecting ? "Connecting…"
+                : !connected ? "Connection interrupted"
                 : !threadReady ? "Connected · conversation needs recovery"
                 : waitingRequests > 0 ? "Connected · waiting for your decision"
                 : threadError ? "Connected · conversation error"
-                : turnInProgress || latestThreadStatus != null && "active".equals(latestThreadStatus.type())
-                        ? "Connected · working" : "Connected · ready");
-        connectionLabel.setForeground(state != CodexUiSession.ConnectionState.CONNECTING
-                && (!session.isConnected() || !threadReady || threadError)
-                ? history.getErrorForeground() : getForeground());
-        reconnectButton.setEnabled(state != CodexUiSession.ConnectionState.CONNECTING);
-        // Keep the text editable even while disconnected.
-        if (threadId != null) { sendButton.setEnabled(session.isConnected() && threadReady && !hasUncertainSubmission()); }
+                : working ? "Connected · working" : "Connected · ready";
+        final CodexConnectionAction.Indicator indicator = connecting ? CodexConnectionAction.Indicator.CONNECTING
+                : error ? CodexConnectionAction.Indicator.ERROR
+                : waitingRequests > 0 ? CodexConnectionAction.Indicator.WAITING
+                : working ? CodexConnectionAction.Indicator.WORKING : CodexConnectionAction.Indicator.READY;
+        connectionAction.update(new CodexConnectionAction.Status(indicator, text, !connecting));
+        if (connectionLabel != null && !connectionLabel.isDisposed()) {
+            connectionLabel.setText(text);
+            connectionLabel.setForeground(!connecting && error ? history.getErrorForeground() : getForeground());
+            reconnectButton.setEnabled(!connecting);
+            connectionLabel.getParent().layout();
+        }
+        // Keep the draft editable while disconnected, independent of how the host presents status.
+        if (threadId != null) { sendButton.setEnabled(connected && threadReady && !hasUncertainSubmission()); }
         for (final SubmissionCard card : submissions) { card.refresh(); }
-        connectionLabel.getParent().layout();
     }
 
     /** UI thread only: runtime status belongs in the persistent indicator, not the transcript. */

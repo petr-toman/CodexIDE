@@ -1,4 +1,4 @@
-# CodexIDE Community Fork — instalace a provoz (1.4.8 kandidát)
+# CodexIDE Community Fork — instalace a provoz (1.4.9 kandidát)
 
 Fork vychází z openconcerto/CodexIDE. Používá původní Java/SWT rozhraní a stejný Codex app-server.
 Nepřidává další AI server ani nemění přihlášení k Codex CLI.
@@ -49,7 +49,23 @@ Uživatel opravu potvrdil; při dalších změnách v macOS znovu ověřte: zav�
 v hlavní liště a zachování vlastního umístění doku. Linuxový test skutečného workbenche
 ověřuje čerstvý i obnovený workspace; macOS tím není plně ověřený.
 
-## Režimy a zdroj modelu (nové v 1.4.8)
+## Stav připojení v horní liště (kandidát 1.4.9)
+
+Vpravo nahoře v pohledu konverzace, vedle New/History/Stop, je nová ikona připojení.
+Nahrazuje spodní řádek Connected/Ready a tlačítko Reconnect. Tooltip obsahuje přesný stav CLI;
+barva i symbol rozlišují připojování, připravenost, práci, čekání na rozhodnutí a chybu.
+Nejde o samostatnou kontrolu dostupnosti MCP/SAP.
+
+Kliknutí obnoví sdílené připojení Codexu pro všechny otevřené konverzace. Běžící úkol může být
+přerušen; zprávy se znovu automaticky neodesílají a drafty zůstávají. Během připojování je akce
+neaktivní. Stejná akce je v menu pohledu pod **Reconnect Codex**. Samostatné SWT okno si ponechává
+původní label/tlačítko jako fallback.
+
+Před vydáním ověřte v macOS umístění/tooltip ikony, normální odpověď, Stop a obnovu spojení
+se dvěma otevřenými konverzacemi a neodeslaným draftem. Dokování a modelová konfigurace
+z uživatelsky ověřené 1.4.8 zůstávají zachované.
+
+## Režimy a zdroj modelu (od 1.4.8)
 
 Prázdná konverzace ukazuje vysvětlení zvoleného režimu. Po zahájení zůstává stručná nápověda
 u vstupu a podrobný tooltip. Přepnutí nemaže rozepsanou zprávu ani přílohy.
@@ -74,7 +90,7 @@ odeslání a zachová zprávu pro obnovu. Samotná změna modelu nic nezapisuje 
 Před vydáním ověřte novou konverzaci, všechny režimy, zachování draftu a přiložených souborů,
 odlišný model v TOML a v liště, návrat na CLI i po restartu a jeden reálný dotaz přes sap_adt.
 
-## CLI Configuration (součást kandidáta 1.4.8)
+## CLI Configuration
 
 1. Otevřete **Preferences → Codex → CLI Configuration** (macOS: Eclipse → Settings).
 2. Nad editorem je skutečná cesta k uživatelskému `config.toml` a klikací odkaz na
@@ -120,7 +136,7 @@ Další verze se nabídnou přes **Help → Check for Updates**. Automatické ko
 lze nastavit v **Install/Update → Automatic Updates**. Adresu je možné přidat i po instalaci ze ZIPu.
 
 Beta kanál obsahuje veřejně vydané beta i stabilní verze. Adresy `/updates/stable/` a
-`/updates/latest/` poskytují pouze stabilní vydání. Kandidáta `v1.4.8` publikujte až po ověření
+`/updates/latest/` poskytují pouze stabilní vydání. Kandidáta `v1.4.9` publikujte až po ověření
 bez příznaku pre-release; po úspěšném nasazení se stejný balíček objeví v obou kanálech. Postup popisuje [PUBLISHING.md](PUBLISHING.md).
 
 ## Instalace ZIP
@@ -131,7 +147,7 @@ Případně lze použít artefakt sestavení:
 1. Na [GitHub Actions](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    otevřete úspěšný běh větve **main** a stáhněte artefakt **CodexIDE-update-site**.
    Stažení může vyžadovat přihlášení ke GitHubu. Rozbalte vnější ZIP: uvnitř je instalační
-   `codexide-update-site-1.4.8-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
+   `codexide-update-site-1.4.9-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
 2. Eclipse → **Help → Install New Software… → Add… → Archive…** a vyberte ZIP update site.
 3. Zvolte **CodexIDE Community Fork**, potvrďte instalaci a restartujte Eclipse.
 4. Pokud již nainstalovaný upstream blokuje aktualizaci, odinstalujte pouze CodexIDE v

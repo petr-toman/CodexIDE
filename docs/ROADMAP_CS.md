@@ -1,6 +1,6 @@
 # Další iterace CodexIDE
 
-## Aktuální iterace: 1.4.8 — vysvětlení režimů a zdroj modelu
+## Aktuální iterace: 1.4.9 — připojení v horní liště
 
 Verze 1.5.0 a 1.5.1 byly vráceny a zůstávají stažené. Na ověřenou 1.4.3 navázala 1.4.4
 pouze se sponkou; uživatel potvrdil funkční konverzaci i skutečné rozpoznání obrázku.
@@ -23,7 +23,12 @@ Uživatel potvrdil funkční 1.4.7 v macOS Eclipse. 1.4.6 se nepublikuje.
 1.4.8 přidává vysvětlení režimů, název Agent (Full Access) a skutečné dědění modelu/effort
 z účinné CLI konfigurace pro adresář konverzace. Konkrétní volba v UI má přednost; návrat na CLI
 přepíše předchozí volbu při dalším úkolu. Dokování, přílohy a vlastnictví MCP se nemění.
-Kandidát vyžaduje nové uživatelské ověření v Eclipse před publikací.
+Uživatel 1.4.8 ověřil a potvrdil publikaci na update URL.
+
+1.4.9 nahrazuje spodní řádek stavu připojení a Reconnect jednou ikonou v horní liště pohledu,
+vedle New/History/Stop, s přesným tooltipem. Zachovává společnou obnovu všech konverzací,
+drafty a zákaz automatického opakování úkolů. Samostatné SWT okno si ponechává fallback.
+Kandidát vyžaduje ověření v uživatelově macOS Eclipse před vydáním.
 
 Níže uvedené větší integrace jsou návrhy pro pozdější samostatné iterace.
 

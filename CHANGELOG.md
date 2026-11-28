@@ -1,6 +1,14 @@
 # Community fork changes
 
-## 1.4.8 candidate — 2026-11-28
+## 1.4.9 candidate — 2026-11-28
+
+- Move the Eclipse conversation's connection status and Reconnect control into one logical 16px view-toolbar action next to New/History/Stop. Remove the redundant lower connection strip from Eclipse; keep the standalone SWT window fallback.
+- Show Codex CLI connection/ready/working/waiting/error status in the tooltip, using distinct colored badges and shapes. Also expose Reconnect in the view menu for keyboard access. This indicates CLI status, not MCP-server health.
+- Reuse the existing shared-session restart and all-conversation recovery. Disable the action immediately during a reconnect, ignore repeated activation, retain drafts, and never replay a user turn automatically.
+- Extend the real Eclipse workbench test (fresh and restored workspace): assert actual toolbar placement, native tooltip/icon updates, no lower strip or status-history growth, a gated reconnect, EOF, failed startup and successful retry, all-view resume and no user-turn replay. Keep all mode/model/attachment/config regressions.
+- Maintainer verified 1.4.8 and confirmed it is on the public update site. 1.4.9 remains a candidate for manual Eclipse verification before publication.
+
+## 1.4.8 — 2026-11-28
 
 - Explain Chat / Code / Agent (Full Access) / Plan with a theme-aware empty-conversation panel, mode-specific input placeholder, persistent short hint and detailed tooltips. Switching mode preserves drafts and no longer adds Plan status strips to history.
 - Rename Full Access to Agent (Full Access), preserving saved mode indices, sandbox and approval policies. Explain that local read-only permissions do not enforce read-only access through external MCP tools.

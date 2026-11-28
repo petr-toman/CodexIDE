@@ -4,6 +4,10 @@ import java.lang.reflect.Field;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 
 import org.codexide.json.JSONArray;
@@ -49,7 +53,10 @@ public final class WorkbenchUiTests implements IApplication {
     private static final String PERSPECTIVE = "org.codexide.workbench.tests.perspective";
     private static Throwable failure;
     private static boolean restoredRun;
-    private static Fixture server;
+    private static volatile Fixture server;
+    private static final List<Fixture> fixtures = new CopyOnWriteArrayList<>();
+    private static final AtomicReference<CountDownLatch> nextStartupGate = new AtomicReference<>();
+    private static final AtomicBoolean failNextStartup = new AtomicBoolean();
 
     public static final class Perspective implements IPerspectiveFactory {
         @Override public void createInitialLayout(final IPageLayout layout) { layout.setEditorAreaVisible(true); }
@@ -62,7 +69,9 @@ public final class WorkbenchUiTests implements IApplication {
         final java.io.PipedOutputStream fromClient = new java.io.PipedOutputStream(requests);
         final org.codexide.codex.CodexHarnessClient client = org.codexide.codex.CodexHarnessClient.attach(incoming, fromClient);
         final AtomicInteger starts = new AtomicInteger();
-        Fixture() throws Exception {
+        final AtomicInteger turns = new AtomicInteger();
+        final AtomicInteger resumes = new AtomicInteger();
+        Fixture(final CountDownLatch startupGate) throws java.io.IOException {
             final Thread thread = new Thread(() -> {
                 try {
                     final var reader = new java.io.BufferedReader(new java.io.InputStreamReader(requests, java.nio.charset.StandardCharsets.UTF_8));
@@ -71,6 +80,9 @@ public final class WorkbenchUiTests implements IApplication {
                         final JSONObject rpc = new JSONObject(line);
                         if (!rpc.has("id")) { continue; }
                         final String method = rpc.optString("method", "");
+                        if ("initialize".equals(method) && startupGate != null) { startupGate.await(); }
+                        if ("turn/start".equals(method)) { turns.incrementAndGet(); }
+                        if ("thread/resume".equals(method)) { resumes.incrementAndGet(); }
                         final JSONObject result = new JSONObject();
                         if ("thread/start".equals(method)) {
                             result.put("thread", thread("new-test-" + starts.incrementAndGet()));
@@ -104,8 +116,11 @@ public final class WorkbenchUiTests implements IApplication {
             final Bundle host = FrameworkUtil.getBundle(CodexPlugin.class); host.start(Bundle.START_TRANSIENT);
             final CodexPlugin plugin = CodexPlugin.getDefault();
             plugin.getPreferenceStore().setValue(ConversationPreferences.REOPEN, false);
-            server = new Fixture();
-            final CodexUiSession session = new CodexUiSession(display, sink -> server.client);
+            final CodexUiSession session = new CodexUiSession(display, sink -> {
+                if (failNextStartup.getAndSet(false)) { throw new java.io.IOException("Test startup failure"); }
+                final Fixture next = new Fixture(nextStartupGate.getAndSet(null));
+                fixtures.add(next); server = next; return next.client;
+            });
             final Field field = CodexPlugin.class.getDeclaredField("session"); field.setAccessible(true); field.set(plugin, session);
             PlatformUI.createAndRunWorkbench(display, new WorkbenchAdvisor() {
                 @Override public String getInitialWindowPerspectiveId() { return PERSPECTIVE; }
@@ -130,9 +145,9 @@ public final class WorkbenchUiTests implements IApplication {
                 }
             });
             if (failure != null) { return Integer.valueOf(1); }
-            System.out.println("PASS: real workbench " + (restoredRun ? "restored" : "fresh") + " docking, command, history, close/reopen and toolbar");
+            System.out.println("PASS: real workbench " + (restoredRun ? "restored" : "fresh") + " docking, command, history, close/reopen, connection toolbar and recovery");
             return IApplication.EXIT_OK;
-        } finally { if (server != null) { server.close(); } display.dispose(); }
+        } finally { for (final Fixture fixture : fixtures) { fixture.close(); } display.dispose(); }
     }
     @Override public void stop() { }
 
@@ -156,7 +171,7 @@ public final class WorkbenchUiTests implements IApplication {
     }
     private static void openNew(final IWorkbenchWindow window, final Display display) throws Exception {
         final IWorkbenchPage page = window.getActivePage();
-        final int before = chats(page).size(), starts = server.starts.get();
+        final int before = chats(page).size(), starts = server == null ? 0 : server.starts.get();
         window.getService(IHandlerService.class).executeCommand("org.codexide.open", null);
         pump(display, () -> chats(page).size() == before + 1 && server.starts.get() == starts + 1, "new command completes once");
         final IViewPart active = page.getActivePart() instanceof IViewPart view ? view : null;
@@ -203,6 +218,7 @@ public final class WorkbenchUiTests implements IApplication {
         toolbarNew.notifyListeners(SWT.Selection, new Event());
         pump(display, () -> chats(page).size() == previous + 1 && server.starts.get() == starts + 1, "toolbar starts exactly one visible conversation");
         requireVisible(page, (IViewPart) page.getActivePart(), "toolbar opens a visible conversation");
+        connectionToolbar(window, display);
         closeChats(page);
 
         final IViewPart history = page.showView(ConversationHistoryView.ID);
@@ -219,6 +235,91 @@ public final class WorkbenchUiTests implements IApplication {
         // Persist the exact hidden-container case, then test it in a separate workbench process.
         final MPartStack saved = stack(window);
         if (saved != null) { saved.setVisible(false); saved.setToBeRendered(false); }
+    }
+    private static Object field(final Object target, final String name) throws Exception {
+        final Field f = target.getClass().getDeclaredField(name); f.setAccessible(true); return f.get(target);
+    }
+    private static ToolItem findActionTool(final Composite parent, final CodexConnectionAction action) {
+        for (final Control child : parent.getChildren()) {
+            if (child instanceof ToolBar toolbar) {
+                for (final ToolItem item : toolbar.getItems()) {
+                    if (item.getData() instanceof org.eclipse.jface.action.ActionContributionItem contribution
+                            && contribution.getAction() == action) { return item; }
+                }
+            }
+            if (child instanceof Composite nested) { final ToolItem found = findActionTool(nested, action); if (found != null) { return found; } }
+        }
+        return null;
+    }
+    private static void connectionToolbar(final IWorkbenchWindow window, final Display display) throws Exception {
+        final IWorkbenchPage page = window.getActivePage();
+        final ConversationView view = (ConversationView) page.getActivePart();
+        final CodexChatComposite chat = (CodexChatComposite) field(view, "chat");
+        final CodexConnectionAction action = chat.connectionAction();
+        RegressionTests.require(field(chat, "connectionLabel") == null && field(chat, "reconnectButton") == null,
+                "Eclipse chat has no redundant connection strip or Reconnect button");
+        RegressionTests.require(view.getViewSite().getActionBars().getToolBarManager().find(CodexConnectionAction.ID) != null,
+                "connection action belongs to the real view toolbar next to New/Stop");
+        final ToolItem item = findActionTool(window.getShell(), action);
+        RegressionTests.require(item != null && item.getParent().isVisible() && item.getImage() != null
+                && item.getImage().getBounds().width == 16, "connection icon is rendered in the active toolbar at logical 16px");
+        pump(display, () -> item.getToolTipText().contains("Connected · ready"), "ready status reaches the native toolbar tooltip");
+        final String preview = System.getenv("CODEXIDE_WORKBENCH_PREVIEW");
+        if (preview != null && !preview.isBlank()) {
+            final var shell = window.getShell(); shell.layout(true, true);
+            final var image = new org.eclipse.swt.graphics.Image(display, shell.getClientArea().width, shell.getClientArea().height);
+            final var gc = new org.eclipse.swt.graphics.GC(shell);
+            try {
+                gc.copyArea(image, 0, 0);
+                final var loader = new org.eclipse.swt.graphics.ImageLoader();
+                loader.data = new org.eclipse.swt.graphics.ImageData[] { image.getImageData() };
+                loader.save(preview, SWT.IMAGE_PNG);
+            } finally { gc.dispose(); image.dispose(); }
+        }
+        final int historyCount = chat.history.getContent().getChildren().length;
+        chat.updateThreadStatusOnUi(org.codexide.codex.model.ThreadStatus.fromJson(new JSONObject("{\"type\":\"active\"}")));
+        pump(display, () -> action.status().indicator() == CodexConnectionAction.Indicator.WORKING
+                && item.getToolTipText().contains("working"), "working state is visible through tooltip and distinct icon");
+        chat.onWaitingForUser(true);
+        pump(display, () -> action.status().indicator() == CodexConnectionAction.Indicator.WAITING
+                && item.getToolTipText().contains("waiting for your decision"), "approval waiting state is preserved");
+        chat.onWaitingForUser(false);
+        chat.updateThreadStatusOnUi(org.codexide.codex.model.ThreadStatus.fromJson(new JSONObject("{\"type\":\"systemError\"}")));
+        pump(display, () -> action.status().indicator() == CodexConnectionAction.Indicator.ERROR
+                && item.getToolTipText().contains("conversation error"), "conversation errors remain distinct from a transport failure");
+        chat.updateThreadStatusOnUi(org.codexide.codex.model.ThreadStatus.fromJson(new JSONObject("{\"type\":\"idle\"}")));
+        pump(display, () -> action.status().indicator() == CodexConnectionAction.Indicator.READY, "ready state restored");
+        RegressionTests.require(chat.history.getContent().getChildren().length == historyCount,
+                "status changes update the toolbar rather than adding history rows");
+        final org.eclipse.swt.widgets.Text input = (org.eclipse.swt.widgets.Text) field(chat, "input");
+        input.setText("unsent draft survives reconnect");
+        final int viewCount = chats(page).size(), fixtureCount = fixtures.size();
+        final CountDownLatch gate = new CountDownLatch(1); nextStartupGate.set(gate);
+        item.notifyListeners(SWT.Selection, new Event());
+        pump(display, () -> fixtures.size() == fixtureCount + 1 && !item.getEnabled(), "toolbar click starts a reconnect and disables itself");
+        RegressionTests.require(action.status().indicator() == CodexConnectionAction.Indicator.CONNECTING
+                && item.getToolTipText().contains("please wait"), "connecting status is visible while initialization is held");
+        action.run(); item.notifyListeners(SWT.Selection, new Event());
+        RegressionTests.require(fixtures.size() == fixtureCount + 1, "repeated activation while reconnecting is ignored");
+        gate.countDown();
+        pump(display, () -> action.status().indicator() == CodexConnectionAction.Indicator.READY && item.getEnabled()
+                && server.resumes.get() == viewCount, "reconnect resumes all open conversations and restores the ready icon");
+        RegressionTests.require(chats(page).size() == viewCount && server.starts.get() == 0 && server.turns.get() == 0,
+                "reconnect neither creates replacement threads nor replays user turns");
+        RegressionTests.require(input.getText().equals("unsent draft survives reconnect"), "reconnect preserves the composer draft");
+        final Fixture disconnected = server; disconnected.client.close();
+        pump(display, () -> action.status().indicator() == CodexConnectionAction.Indicator.ERROR
+                && item.getToolTipText().contains("Connection interrupted"), "transport closure reaches the red toolbar indicator");
+        failNextStartup.set(true); item.notifyListeners(SWT.Selection, new Event());
+        pump(display, () -> action.status().indicator() == CodexConnectionAction.Indicator.ERROR && item.getEnabled(),
+                "failed reconnect exposes a retryable error state");
+        item.notifyListeners(SWT.Selection, new Event());
+        pump(display, () -> action.status().indicator() == CodexConnectionAction.Indicator.READY && item.getEnabled()
+                && server != disconnected, "toolbar can recover after a failed restart");
+        RegressionTests.require(input.getText().equals("unsent draft survives reconnect") && server.turns.get() == 0,
+                "error and retry keep the draft without submitting it");
+        input.setText("");
+        System.out.println("PASS: actual connection toolbar, all status tooltips, restart gating, EOF/failure recovery, all-view resume and no message replay");
     }
     private static ToolItem findNewTool(final Composite parent) {
         for (final Control child : parent.getChildren()) {

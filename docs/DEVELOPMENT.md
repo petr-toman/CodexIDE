@@ -13,7 +13,7 @@ bash scripts/test.sh
 xvfb-run -a bash scripts/test.sh --ui
 ```
 
-Output: `repository/target/codexide-update-site-1.4.8-SNAPSHOT.zip` (Eclipse p2 archive).
+Output: `repository/target/codexide-update-site-1.4.9-SNAPSHOT.zip` (Eclipse p2 archive).
 CI builds and tests on Linux (including native SWT), plus core/process smoke tests on macOS and Windows. Linux attaches this ZIP. No API/SAP credentials are required for tests.
 For PDE, import the root as an Existing Project into Workspace and run an Eclipse Application
 against a separate test workspace. Manifest, plugin.xml, .project and .classpath are included.
@@ -149,3 +149,16 @@ Config is resolved off SWT via app-server config/read (cwd and includeLayers=fal
 reads use the metadata lane; required reads run before turn/start. Only the model/effort result
 is retained; no raw configuration is logged. A failed read is classified as known unsent and
 never retries a user task automatically. The config editor and MCP ownership stay unchanged.
+
+## Connection action regression (1.4.9)
+
+Eclipse constructs the shared chat with an external-connection-toolbar flag and contributes its
+`CodexConnectionAction` to the real view toolbar/menu. Standalone callers retain the two-argument
+constructor and the existing label/button fallback. Both presentations share the status resolver
+and original plugin-level reconnect; transport and submission policies are unchanged.
+
+The real-workbench suite checks native 16px action rendering, tooltip changes for every state,
+no lower connection controls/status-history growth, repeated activation during gated initialization,
+all-view resume, retained drafts, EOF, a failed reconnect and a successful retry. Assertions require
+zero new threads/user turns during recovery. The same scenarios run in fresh and restored workspaces.
+The fake server uses fresh transports on reconnect; tests do not call a real model or SAP system.
