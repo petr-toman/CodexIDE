@@ -8,7 +8,7 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Shell;
-import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Link;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.graphics.Color;
@@ -84,10 +84,10 @@ public final class ChatUiTests {
             System.out.println("PASS: native SWT collapsed details, error styling, theme colors, output bounds, scrolling and unchanged message renderer");
         } finally { shell.dispose(); display.dispose(); }
     }
-    private static Button disclosure(final Composite parent) {
+    private static Link disclosure(final Composite parent) {
         for (final Control child : parent.getChildren()) {
-            if (child instanceof Button) { return (Button) child; }
-            if (child instanceof Composite) { final Button found = disclosure((Composite) child); if (found != null) { return found; } }
+            if (child instanceof Link) { return (Link) child; }
+            if (child instanceof Composite) { final Link found = disclosure((Composite) child); if (found != null) { return found; } }
         }
         return null;
     }
@@ -122,7 +122,10 @@ public final class ChatUiTests {
                 display.getSystemColor(SWT.COLOR_LIST_BACKGROUND), display.getSystemColor(SWT.COLOR_LIST_FOREGROUND),
                 display.getSystemColor(SWT.COLOR_WIDGET_BACKGROUND), display.getSystemColor(SWT.COLOR_WIDGET_FOREGROUND),
                 display.getSystemColor(SWT.COLOR_LIST_BACKGROUND), display.getSystemColor(SWT.COLOR_LIST_FOREGROUND));
-        panel.addBubble(ChatBubble.Kind.USER, "Compare the attached CSV with the ABAP report. Summarize the differences.", false);
+        panel.addBubble(ChatBubble.Kind.USER, "Compare the attached CSV with the ABAP report. Summarize the differences.\n\nIDE context (Eclipse):\n- Workspace: /project\n- Active editor: report.abap\n", false);
+        final SubmissionStatusPanel delivery = new SubmissionStatusPanel(panel.getContent(), () -> {}, () -> {});
+        delivery.setQuietStyle(panel.getInfoForeground(), panel.getErrorForeground(), panel.getSmallFont());
+        delivery.refresh(OutgoingSubmission.State.ACCEPTED, true); panel.addComposite(delivery, false);
         final ChatBubble tool = panel.addBubble(ChatBubble.Kind.INFO, "Tool: sap_adt · abap_object_read_file", false);
         tool.setInfoStatus("done");
         final ChatBubble command = panel.addBubble(ChatBubble.Kind.INFO, "Command: git status --short", false);

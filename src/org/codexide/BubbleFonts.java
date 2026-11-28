@@ -16,6 +16,7 @@ final class BubbleFonts {
     private final Font italic;
     private final Font boldItalic;
     private final Font code;
+    private final Font small;
     private final Font header1;
     private final Font header2;
     private final Font header3;
@@ -25,6 +26,7 @@ final class BubbleFonts {
         bold = derive(display, baseData, SWT.BOLD, 0, null);
         italic = derive(display, baseData, SWT.ITALIC, 0, null);
         boldItalic = derive(display, baseData, SWT.BOLD | SWT.ITALIC, 0, null);
+        small = derive(display, baseData, SWT.NORMAL, -1, null);
         final String platform = SWT.getPlatform();
         code = derive(display, baseData, SWT.NORMAL, 0,
                 "cocoa".equals(platform) ? "Menlo" : "win32".equals(platform) ? "Consolas" : "Monospace");
@@ -38,7 +40,7 @@ final class BubbleFonts {
         final FontData[] data = new FontData[base.length];
         for (int i = 0; i < base.length; i++) {
             data[i] = new FontData(faceName != null ? faceName : base[i].getName(),
-                    base[i].getHeight() + heightDelta, style);
+                    Math.max(heightDelta < 0 ? Math.min(9, base[i].getHeight()) : 1, base[i].getHeight() + heightDelta), style);
         }
         return new Font(display, data);
     }
@@ -59,6 +61,8 @@ final class BubbleFonts {
         return code;
     }
 
+    Font small() { return small; }
+
     Font header(final int level) {
         if (level == 1) {
             return header1;
@@ -74,6 +78,7 @@ final class BubbleFonts {
         italic.dispose();
         boldItalic.dispose();
         code.dispose();
+        small.dispose();
         header1.dispose();
         header2.dispose();
         header3.dispose();

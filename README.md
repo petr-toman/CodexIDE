@@ -1,8 +1,8 @@
 <h1 align="center">CODEXIDE</h1>
 
-> **User-tested baseline: 1.4.8. Current candidate on main: 1.4.9.**
+> **User-tested baseline: 1.4.9. Current candidate on main: 1.4.10.**
 > Versions 1.5.0 and 1.5.1 are withdrawn; do not publish the rejected 1.4.6 candidate.
-> 1.4.8 was verified by the maintainer and published. 1.4.9 moves connection status/reconnect to the view toolbar; verify this new candidate in Eclipse before publication.
+> 1.4.9 was verified by the maintainer. 1.4.10 refines conversation layout and technical-event styling; verify this new candidate in Eclipse before publication.
 > The 1.5.x UI changes have been reverted from `main` after user testing. The beta/stable/latest
 > channels exclude those versions. If already installed, use Eclipse **Installation Details →
 > Installation History → Revert** to return to a configuration with 1.4.3; Check for Updates
@@ -219,7 +219,7 @@ or retrieve a build artifact:
 1. Open [Build and regression tests](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    and select a successful run for **main**. Download **CodexIDE-update-site** under Artifacts
    (GitHub sign-in may be required).
-2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.9-SNAPSHOT.zip`.
+2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.10-SNAPSHOT.zip`.
    If you already have a standalone update-site ZIP, use it directly.
 3. In Eclipse select **Help → Install New Software… → Add… → Archive…** and choose the
    **inner update-site ZIP**. Select **CodexIDE Community Fork**, complete installation and restart.
@@ -400,7 +400,7 @@ Steering an active turn keeps that turn's model and permissions. A failed config
 an unsent message available for recovery instead of silently using an older model. Saving
 TOML does not itself restart Codex; other process-level settings may still require reconnect.
 
-### Connection toolbar (1.4.9 candidate)
+### Connection toolbar (since 1.4.9)
 
 The conversation view's top-right toolbar now contains a connection/reconnect icon next to
 New/History/Stop. Its tooltip reports Codex CLI status: connecting, ready, working, waiting for
@@ -410,3 +410,18 @@ unavailable while reconnecting; it restarts the shared connection for all open c
 and may interrupt a running task. Drafts are kept and user tasks are never resent automatically.
 MCP status remains separate. The lower connection strip is removed in Eclipse; standalone SWT
 windows retain their existing label/button fallback.
+
+### Conversation appearance (1.4.10 candidate)
+
+User questions are inset to the right; Codex answers span the conversation width and start at
+the left edge. The inset becomes smaller in narrow docks. Individual technical events have
+quieter backgrounds, smaller text/gaps and a short command summary. Hover or expand for the
+full command/output; Logs still opens command details. Failed events retain their status text,
+symbol, colored foreground and a thin accent. Events are never merged into a shared box.
+
+Recognized generated **Eclipse context** is folded under the user message. Expand it to inspect
+the workspace/editor metadata. **Copy** retains the exact complete original message, including
+metadata. This changes presentation only: model input, attachment paths, history/recovery and
+CLI configuration are unchanged. Ordinary text, unrecognized context formats and fenced code
+examples stay inline. The mode hint above the input uses a quieter theme-derived foreground. Accepted/sending delivery
+labels are small and right-aligned below the question; failed/uncertain delivery keeps its recovery controls.

@@ -27,8 +27,10 @@ java @target/regression-java.args org.codexide.codex.ExecutableTests
 java @target/regression-java.args org.codexide.RecoveryTests
 java @target/regression-java.args org.codexide.ConfigFileTests
 java @target/regression-java.args org.codexide.CliModelSettingsTests
+java @target/regression-java.args org.codexide.UserMessageDisplayTests
 if [[ "${1:-}" == "--ui" ]]; then
   java @target/regression-java.args org.codexide.ChatUiTests
+  java @target/regression-java.args org.codexide.MessageLayoutUiTests
   java @target/regression-java.args org.codexide.RecoveryUiTests
   java @target/regression-java.args org.codexide.AttachmentRequestUiTests
   java @target/regression-java.args org.codexide.CliConfigurationUiTests

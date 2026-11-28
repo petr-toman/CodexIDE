@@ -1,6 +1,15 @@
 # Community fork changes
 
-## 1.4.9 candidate — 2026-11-28
+## 1.4.10 candidate — 2026-11-28
+
+- Give user messages a responsive right inset with the same right edge as full-width answers. Fade the inset in narrow docks and cap it in wide panes; remove horizontal padding from Codex answers so text starts at the conversation's left edge.
+- Keep every technical event separate. Reduce row gaps, background contrast and typography; replace the heavy disclosure button with a keyboard-accessible triangle link. Show short command summaries, retaining exact commands in tooltips/details and streamed output in the existing bounded detail viewport.
+- Indicate failed events with a text/symbol/foreground and a thin accent instead of bold full-width red bands. Preserve individual disclosure, Logs, scrolling and error visibility.
+- Fold recognized generated Eclipse metadata below a user message with a lazy, bounded detail view. Only the display is split: raw messages, outgoing requests, recovery matching and full-message Copy remain intact. Unrecognized suffixes and fenced examples stay inline.
+- Mute the mode hint above the composer and right-align quiet delivery acknowledgements below questions; failed/uncertain delivery retains prominent recovery controls. Add cross-platform context-format tests and native geometry, resize, Markdown, exact clipboard, metadata disclosure and individual tool-detail tests; retain all connection/docking/model/attachment regressions.
+- Maintainer confirmed 1.4.9 works and is preparing its release. 1.4.10 remains a candidate for manual Eclipse acceptance before publication.
+
+## 1.4.9 — 2026-11-28
 
 - Move the Eclipse conversation's connection status and Reconnect control into one logical 16px view-toolbar action next to New/History/Stop. Remove the redundant lower connection strip from Eclipse; keep the standalone SWT window fallback.
 - Show Codex CLI connection/ready/working/waiting/error status in the tooltip, using distinct colored badges and shapes. Also expose Reconnect in the view menu for keyboard access. This indicates CLI status, not MCP-server health.

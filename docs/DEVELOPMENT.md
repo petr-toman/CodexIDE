@@ -13,7 +13,7 @@ bash scripts/test.sh
 xvfb-run -a bash scripts/test.sh --ui
 ```
 
-Output: `repository/target/codexide-update-site-1.4.9-SNAPSHOT.zip` (Eclipse p2 archive).
+Output: `repository/target/codexide-update-site-1.4.10-SNAPSHOT.zip` (Eclipse p2 archive).
 CI builds and tests on Linux (including native SWT), plus core/process smoke tests on macOS and Windows. Linux attaches this ZIP. No API/SAP credentials are required for tests.
 For PDE, import the root as an Existing Project into Workspace and run an Eclipse Application
 against a separate test workspace. Manifest, plugin.xml, .project and .classpath are included.
@@ -162,3 +162,17 @@ no lower connection controls/status-history growth, repeated activation during g
 all-view resume, retained drafts, EOF, a failed reconnect and a successful retry. Assertions require
 zero new threads/user turns during recovery. The same scenarios run in fresh and restored workspaces.
 The fake server uses fresh transports on reconnect; tests do not call a real model or SAP system.
+
+## Conversation presentation regression (1.4.10)
+
+`UserMessageDisplayTests` runs on every CI platform and verifies recognized generated suffixes,
+CRLF, unrecognized trailing content and fenced examples. Folding is deliberately conservative;
+raw text is kept in the bubble for exact Copy and stays unchanged in transport/recovery code.
+
+`MessageLayoutUiTests` measures actual native widget bounds in a wide and narrow viewport:
+right-inset questions share the right edge with full-width answers, answer text starts at the
+left edge, and no horizontal overflow is introduced. It verifies Markdown, lazy metadata disclosure,
+exact native clipboard content, individual compact event summaries, foreground error distinction,
+normal font weight and neutral event backgrounds, full commands and live detail output.
+Existing ChatUiTests still cover dark-theme color ownership, scrolling, Logs and bounded output.
+All workbench/connection/mode/model/attachment regressions remain enabled. No events are merged.

@@ -11,6 +11,8 @@ import org.eclipse.swt.widgets.Label;
 final class SubmissionStatusPanel extends Composite {
     final Label status;
     final Button edit, check;
+    private org.eclipse.swt.graphics.Color muted, error;
+    private org.eclipse.swt.graphics.Font small;
     SubmissionStatusPanel(final Composite parent, final Runnable onCheck, final Runnable onEdit) {
         super(parent, SWT.NONE);
         setBackground(parent.getBackground());
@@ -27,6 +29,13 @@ final class SubmissionStatusPanel extends Composite {
         edit.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
         edit.addListener(SWT.Selection, event -> onEdit.run());
     }
+    /** Borrowed theme resources remain owned by the surrounding history panel. */
+    void setQuietStyle(final org.eclipse.swt.graphics.Color muted, final org.eclipse.swt.graphics.Color error,
+            final org.eclipse.swt.graphics.Font small) {
+        this.muted = muted; this.error = error; this.small = small;
+        setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
+        status.setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
+    }
     void refresh(final OutgoingSubmission.State state, final boolean ready) {
         status.setText(switch (state) {
             case SENDING -> "Sending…";
@@ -34,6 +43,12 @@ final class SubmissionStatusPanel extends Composite {
             case FAILED -> "Not sent — edit the saved message and try again.";
             case UNKNOWN -> "Delivery unknown — check history before sending again.";
         });
+        if (small != null) {
+            final boolean quiet = state == OutgoingSubmission.State.ACCEPTED || state == OutgoingSubmission.State.SENDING;
+            status.setAlignment(quiet ? SWT.RIGHT : SWT.LEFT);
+            status.setFont(quiet ? small : getFont());
+            status.setForeground(quiet ? muted : error);
+        }
         edit.setEnabled(state == OutgoingSubmission.State.FAILED || state == OutgoingSubmission.State.UNKNOWN);
         check.setEnabled(state == OutgoingSubmission.State.UNKNOWN && ready);
         // Keep recovery available where it matters, without two disabled buttons on every

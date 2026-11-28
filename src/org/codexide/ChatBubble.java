@@ -16,15 +16,15 @@ import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.program.Program;
-import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Listener;
+import org.eclipse.swt.widgets.Link;
 
 /**
  * One entry of the conversation history. {@link Kind#USER} renders as a rounded, bordered
- * light-gray bubble; {@link Kind#AGENT} renders flat on the page background (white, no border).
+ * theme-tinted bubble inset to the right; {@link Kind#AGENT} spans the available width on the page background.
  * {@link Kind#INFO} is a compact summary with a lazily created, expandable detail area.
  *
  * <p>
@@ -52,12 +52,17 @@ final class ChatBubble extends Composite {
     private StyledText textWidget;
     private Label infoLabel;
     private Composite infoHeader;
-    private Button detailButton;
+    private Link detailButton;
     private boolean detailsExpanded;
     private boolean infoTruncated;
     private StyledText infoStreamWidget;
     private String infoDescription;
     private boolean commandOutput;
+    private boolean infoFailed;
+    private Link contextLink;
+    private StyledText contextWidget;
+    private String displayedContext;
+    private boolean contextExpanded;
     private final TerminalOutput commandText = new TerminalOutput();
     private String infoStatus;
     /** UI thread only: a throttled {@link #renderText()} is scheduled and not yet executed. */
@@ -77,7 +82,7 @@ final class ChatBubble extends Composite {
 
     private void buildMessage(final String initialText) {
         final GridLayout layout = new GridLayout(1, false);
-        layout.marginWidth = 12;
+        layout.marginWidth = kind == Kind.USER ? 12 : 0;
         layout.marginHeight = 10;
         layout.verticalSpacing = 6;
         setLayout(layout);
@@ -183,9 +188,9 @@ final class ChatBubble extends Composite {
 
     private void buildInfo(final String description) {
         final GridLayout layout = new GridLayout(1, false);
-        layout.marginWidth = 8;
-        layout.marginHeight = 3;
-        layout.verticalSpacing = 4;
+        layout.marginWidth = 6;
+        layout.marginHeight = 2;
+        layout.verticalSpacing = 3;
         setLayout(layout);
         setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
         setBackground(panel.getInfoBackground());
@@ -196,9 +201,17 @@ final class ChatBubble extends Composite {
         final GridLayout headerLayout = new GridLayout(2, false);
         headerLayout.marginWidth = 0; headerLayout.marginHeight = 0;
         infoHeader.setLayout(headerLayout);
-        detailButton = new Button(infoHeader, SWT.ARROW | SWT.RIGHT);
+        detailButton = new Link(infoHeader, SWT.NONE);
+        detailButton.setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
+        detailButton.setText("<a>▸</a>");
+        detailButton.setFont(fonts.small());
+        detailButton.getAccessible().addAccessibleListener(new org.eclipse.swt.accessibility.AccessibleAdapter() {
+            @Override public void getName(final org.eclipse.swt.accessibility.AccessibleEvent event) {
+                event.result = detailsExpanded ? "Hide event details" : "Show event details";
+            }
+        });
         final GridData buttonData = new GridData(SWT.LEFT, SWT.CENTER, false, false);
-        buttonData.widthHint = 20; buttonData.heightHint = 20;
+        buttonData.widthHint = 16;
         detailButton.setLayoutData(buttonData);
         detailButton.setToolTipText("Show details");
         detailButton.addListener(SWT.Selection, event -> setDetailsExpanded(!detailsExpanded));
@@ -208,6 +221,12 @@ final class ChatBubble extends Composite {
         infoLabel.setCursor(getDisplay().getSystemCursor(SWT.CURSOR_HAND));
         infoLabel.addListener(SWT.MouseDown, event -> {
             if (event.button == 1) { setDetailsExpanded(!detailsExpanded); }
+        });
+        addPaintListener(event -> {
+            if (infoFailed) {
+                event.gc.setBackground(panel.getErrorForeground());
+                event.gc.fillRectangle(0, 0, 2, getClientArea().height);
+            }
         });
         refreshInfoLabel();
     }
@@ -230,7 +249,10 @@ final class ChatBubble extends Composite {
      * append keeps constructs whose syntax was split across several streamed deltas correct.
      */
     private void renderText() {
-        final MarkdownText parsed = MarkdownText.parse(text.toString());
+        final UserMessageDisplay display = kind == Kind.USER ? UserMessageDisplay.split(text.toString())
+                : new UserMessageDisplay(text.toString(), null);
+        updateContext(display.context());
+        final MarkdownText parsed = MarkdownText.parse(display.body());
         textWidget.setText(parsed.displayText());
         final List<MarkdownText.Run> runs = parsed.runs();
         if (runs.isEmpty()) {
@@ -247,6 +269,48 @@ final class ChatBubble extends Composite {
                 final int lastLine = textWidget.getLineAtOffset(Math.max(run.start(), run.start() + run.length() - 1));
                 textWidget.setLineBackground(firstLine, lastLine - firstLine + 1, panel.getCodeBackground());
             }
+        }
+    }
+
+    private void updateContext(final String context) {
+        displayedContext = context;
+        if (context != null && contextLink == null) {
+            contextLink = new Link(this, SWT.NONE);
+            contextLink.setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
+            contextLink.setBackground(background);
+            contextLink.setFont(fonts.small());
+            contextLink.setLinkForeground(panel.getInfoForeground());
+            contextLink.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+            contextLink.setToolTipText("Show or hide the attached IDE metadata. Copy retains the full original message.");
+            contextLink.addListener(SWT.Selection, event -> {
+                contextExpanded = !contextExpanded;
+                refreshContext();
+                panel.reflowSoon(this, false);
+            });
+        }
+        if (context == null) { contextExpanded = false; }
+        refreshContext();
+    }
+
+    private void refreshContext() {
+        if (contextLink == null) { return; }
+        final boolean present = displayedContext != null;
+        contextLink.setText(contextExpanded ? "<a>▾ Eclipse context</a>" : "<a>▸ Eclipse context</a>");
+        contextLink.setVisible(present);
+        ((GridData) contextLink.getLayoutData()).exclude = !present;
+        if (present && contextExpanded && contextWidget == null) {
+            contextWidget = new StyledText(this, SWT.READ_ONLY | SWT.MULTI | SWT.WRAP | SWT.V_SCROLL);
+            contextWidget.setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
+            contextWidget.setBackground(background);
+            contextWidget.setForeground(panel.getDefaultForeground());
+            contextWidget.setFont(fonts.small());
+            final GridData data = new GridData(SWT.FILL, SWT.TOP, true, false);
+            data.heightHint = 96; contextWidget.setLayoutData(data);
+        }
+        if (contextWidget != null) {
+            contextWidget.setText(present ? displayedContext : "");
+            contextWidget.setVisible(present && contextExpanded);
+            ((GridData) contextWidget.getLayoutData()).exclude = !present || !contextExpanded;
         }
     }
 
@@ -359,17 +423,21 @@ final class ChatBubble extends Composite {
     private void refreshInfoLabel() {
         if (infoLabel == null || infoLabel.isDisposed()) { return; }
         String description = infoDescription.replace('\r', ' ').replace('\n', ' ');
-        if (description.length() > 140) { description = description.substring(0, 140) + "…"; }
-        infoLabel.setText(description + (infoStatus == null || infoStatus.isEmpty() ? "" : " · " + infoStatus));
-        infoLabel.setToolTipText(infoDescription);
-        final boolean failed = "failed".equals(infoStatus) || infoDescription.startsWith("✖")
+        if (commandOutput) { description = "Command"; }
+        if (description.length() > 88) { description = description.substring(0, 88) + "…"; }
+        infoFailed = "failed".equals(infoStatus) || infoDescription.startsWith("✖")
                 || infoDescription.startsWith("Unable to") || infoDescription.startsWith("Could not")
                 || infoDescription.startsWith("Connection interrupted");
-        final Color bg = failed ? panel.getErrorBackground() : panel.getInfoBackground();
-        final Color fg = failed ? panel.getErrorForeground() : panel.getInfoForeground();
+        if (infoFailed && (description.startsWith("✖") || description.startsWith("×"))) { description = description.substring(1).stripLeading(); }
+        final String marker = infoFailed ? "× " : "done".equals(infoStatus) ? "✓ " : "";
+        infoLabel.setText(marker + description + (infoStatus == null || infoStatus.isEmpty() ? "" : " · " + infoStatus));
+        infoLabel.setToolTipText(infoDescription);
+        final Color bg = panel.getInfoBackground();
+        final Color fg = infoFailed ? panel.getErrorForeground() : panel.getInfoForeground();
         setBackground(bg); infoHeader.setBackground(bg); infoLabel.setBackground(bg);
-        detailButton.setBackground(bg); infoLabel.setForeground(fg);
-        infoLabel.setFont(failed ? fonts.bold() : getFont());
+        detailButton.setBackground(bg); detailButton.setLinkForeground(fg); infoLabel.setForeground(fg);
+        infoLabel.setFont(fonts.small());
+        redraw();
         refreshDetailText();
     }
 
@@ -388,7 +456,7 @@ final class ChatBubble extends Composite {
     /** Only presentation changes: opening a detail never executes or repeats a tool call. */
     private void setDetailsExpanded(final boolean expanded) {
         detailsExpanded = expanded;
-        detailButton.setAlignment(expanded ? SWT.DOWN : SWT.RIGHT);
+        detailButton.setText(expanded ? "<a>▾</a>" : "<a>▸</a>");
         detailButton.setToolTipText(expanded ? "Hide details" : "Show details");
         if (expanded) { ensureInfoStream(); refreshDetailText(); }
         if (infoStreamWidget != null && !infoStreamWidget.isDisposed()) {

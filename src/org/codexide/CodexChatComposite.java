@@ -226,6 +226,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         SubmissionCard(final OutgoingSubmission value, final ChatBubble bubble) {
             this.submission = value; this.bubble = bubble;
             panel = new SubmissionStatusPanel(history.getContent(), () -> checkSubmission(this), () -> restoreSubmission(this));
+            panel.setQuietStyle(history.getInfoForeground(), history.getErrorForeground(), history.getSmallFont());
             history.addComposite(panel, true);
             refresh();
         }
@@ -570,7 +571,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
 
         modeHint = new Label(inputArea, SWT.WRAP);
         modeHint.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-        modeHint.setForeground(display.getSystemColor(SWT.COLOR_WIDGET_FOREGROUND));
+        modeHint.setForeground(history.getInfoForeground());
 
         input = new Text(inputArea, SWT.MULTI | SWT.WRAP | SWT.V_SCROLL | SWT.BORDER);
         input.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));

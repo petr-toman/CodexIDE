@@ -117,8 +117,8 @@ final class ChatHistoryPanel extends Composite {
         this.codeBackground = blend(codeBackground, codeForeground, 5);
         this.codeForeground = codeForeground;
         accentForeground = blend(defaultForeground, selection, 35);
-        infoBackground = blend(defaultBackground, defaultForeground, 4);
-        infoForeground = blend(defaultForeground, defaultBackground, 25);
+        infoBackground = blend(defaultBackground, defaultForeground, 2);
+        infoForeground = blend(defaultForeground, defaultBackground, 35);
         errorBackground = blend(defaultBackground, getDisplay().getSystemColor(SWT.COLOR_RED), 7);
         errorForeground = blend(defaultForeground, getDisplay().getSystemColor(SWT.COLOR_RED), 45);
         setLayout(new FillLayout());
@@ -141,7 +141,7 @@ final class ChatHistoryPanel extends Composite {
         final GridLayout layout = new GridLayout(1, false);
         layout.marginWidth = 12;
         layout.marginHeight = 12;
-        layout.verticalSpacing = 12;
+        layout.verticalSpacing = 6;
         content.setLayout(layout);
         scroller.setContent(content);
         scroller.getVerticalBar().addListener(SWT.Selection, event -> {
@@ -165,6 +165,8 @@ final class ChatHistoryPanel extends Composite {
     ChatBubble addBubble(final ChatBubble.Kind kind, final String initialText, boolean reflow) {
         final ChatBubble bubble = new ChatBubble(content, this, fonts, kind, initialText);
         bubble.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        if (kind != ChatBubble.Kind.INFO) { ((GridData) bubble.getLayoutData()).verticalIndent = 8; }
+        if (kind == ChatBubble.Kind.USER) { ((GridData) bubble.getLayoutData()).horizontalIndent = userIndent(scroller.getClientArea().width); }
         updateWelcome();
         if (reflow)
             reflow(true);
@@ -228,6 +230,7 @@ final class ChatHistoryPanel extends Composite {
     Color getInfoForeground() { return infoForeground; }
     Color getErrorBackground() { return errorBackground; }
     Color getErrorForeground() { return errorForeground; }
+    org.eclipse.swt.graphics.Font getSmallFont() { return fonts.small(); }
 
     private Color blend(final Color base, final Color tint, final int percent) {
         final RGB a = base.getRGB(), b = tint.getRGB();
@@ -251,11 +254,28 @@ final class ChatHistoryPanel extends Composite {
         pendingReflowScroll = false;
         pendingReflowBubbles.clear();
         final int width = scroller.getClientArea().width;
+        updateUserIndents(width);
         content.layout(true, true);
         scroller.setMinSize(content.computeSize(width, SWT.DEFAULT));
         if (scroll && followOutput) {
             scroller.setOrigin(0, Math.max(0, content.getSize().y));
         }
+    }
+
+    /** Fade the inset out in narrow docks; cap it so a wide conversation stays comfortable. */
+    private void updateUserIndents(final int width) {
+        final int indent = userIndent(width);
+        for (final Control child : content.getChildren()) {
+            if (child instanceof ChatBubble bubble && bubble.kind() == ChatBubble.Kind.USER
+                    && child.getLayoutData() instanceof GridData data && data.horizontalIndent != indent) {
+                data.horizontalIndent = indent;
+            }
+        }
+    }
+
+    private int userIndent(final int width) {
+        final int available = Math.max(0, width - 2 * ((GridLayout) content.getLayout()).marginWidth);
+        return Math.min(120, Math.max(0, (available - 240) / 5));
     }
 
     /**

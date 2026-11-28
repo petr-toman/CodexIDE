@@ -1,6 +1,6 @@
 # Další iterace CodexIDE
 
-## Aktuální iterace: 1.4.9 — připojení v horní liště
+## Aktuální iterace: 1.4.10 — přehlednější konverzace
 
 Verze 1.5.0 a 1.5.1 byly vráceny a zůstávají stažené. Na ověřenou 1.4.3 navázala 1.4.4
 pouze se sponkou; uživatel potvrdil funkční konverzaci i skutečné rozpoznání obrázku.
@@ -28,7 +28,12 @@ Uživatel 1.4.8 ověřil a potvrdil publikaci na update URL.
 1.4.9 nahrazuje spodní řádek stavu připojení a Reconnect jednou ikonou v horní liště pohledu,
 vedle New/History/Stop, s přesným tooltipem. Zachovává společnou obnovu všech konverzací,
 drafty a zákaz automatického opakování úkolů. Samostatné SWT okno si ponechává fallback.
-Kandidát vyžaduje ověření v uživatelově macOS Eclipse před vydáním.
+Uživatel potvrdil funkční 1.4.9 a připravuje její vydání.
+
+1.4.10 odsazuje uživatelské otázky doprava, ponechává odpovědi přes šířku zleva a zjemňuje
+jednotlivé technické události. Přidává sbalený rozpoznaný IDE kontext s původním plným Copy;
+předávání dat CLI a lokálních příloh zůstává stejné. Události se na přání uživatele neslučují.
+Kandidát vyžaduje další uživatelské ověření v macOS Eclipse před publikací.
 
 Níže uvedené větší integrace jsou návrhy pro pozdější samostatné iterace.
 

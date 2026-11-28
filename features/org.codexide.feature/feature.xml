@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<feature id="org.codexide.feature" label="CodexIDE Community Fork" version="1.4.9.qualifier" provider-name="ILM Informatique / Petr Toman community fork">
+<feature id="org.codexide.feature" label="CodexIDE Community Fork" version="1.4.10.qualifier" provider-name="ILM Informatique / Petr Toman community fork">
   <description>Codex CLI in Eclipse with persistent conversations, settings and compact command output.</description>
   <copyright>Original work copyright ILM Informatique; modifications by the community fork.</copyright>
   <license url="https://www.apache.org/licenses/LICENSE-2.0">Licensed under the Apache License, Version 2.0. See the LICENSE file shipped with the plugin.</license>
