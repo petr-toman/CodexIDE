@@ -8,9 +8,12 @@ import org.eclipse.jface.preference.PreferencePage;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.program.Program;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
+import org.eclipse.swt.widgets.Group;
 import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Link;
 import org.eclipse.ui.IWorkbench;
 import org.eclipse.ui.IWorkbenchPreferencePage;
 
@@ -55,6 +58,33 @@ public final class AccountPreferencePage extends PreferencePage implements IWork
         usageLabel = new Label(area, SWT.WRAP);
         usageLabel.setLayoutData(gridWide());
         usageLabel.setText("");
+
+        final Group prerequisites = new Group(area, SWT.NONE);
+        prerequisites.setText("Prerequisites");
+        prerequisites.setLayout(new GridLayout(1, false));
+        prerequisites.setLayoutData(gridWide());
+
+        final Label requirements = new Label(prerequisites, SWT.WRAP);
+        requirements.setLayoutData(gridWide());
+        requirements.setText("Install Codex CLI for macOS/Linux (Terminal) or Windows (PowerShell), "
+                + "then run 'codex' and sign in.");
+
+        final Link installation = new Link(prerequisites, SWT.WRAP);
+        installation.setLayoutData(gridWide());
+        final String installationUrl = "https://developers.openai.com/codex/cli/";
+        installation.setText("Install Codex CLI: <a href=\"" + installationUrl + "\">" + installationUrl + "</a>");
+        installation.addListener(SWT.Selection, event -> Program.launch(installationUrl));
+
+        final Group capabilities = new Group(area, SWT.NONE);
+        capabilities.setText("What CodexIDE can do");
+        capabilities.setLayout(new GridLayout(1, false));
+        capabilities.setLayoutData(gridWide());
+
+        final Label description = new Label(capabilities, SWT.WRAP);
+        description.setLayoutData(gridWide());
+        description.setText("Bring the Codex CLI agent into Eclipse to explain and edit code, open files "
+                + "and run local commands. Connect configured MCP tools, including SAP ADT MCP, "
+                + "to work with ABAP repositories. AI-directed actions follow your configured permissions.");
 
         connect();
         return area;

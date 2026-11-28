@@ -2,9 +2,16 @@
 
 Both iterations are integrated into `main` through [PR #1](https://github.com/petr-toman/CodexIDE/pull/1)
 and [PR #2](https://github.com/petr-toman/CodexIDE/pull/2). Eclipse testing was reported successful
-by the maintainer on 2026-11-28; version 1.4.2 remains a beta.
+by the maintainer on 2026-11-28. Version 1.4.3 is prepared for the stable and beta channels.
 
-## Distribution updates (plugin version unchanged)
+## 1.4.3 — 2026-11-28
+
+- Add always-visible Codex CLI prerequisites and a clickable official installation link to the main Codex preferences page.
+- Briefly explain AI-assisted code/file/command workflows and configured MCP tools, including SAP ADT MCP.
+- Increase plugin and feature versions so Eclipse can update an existing 1.4.2 installation.
+- Use one identical update-site ZIP for stable and beta; publish v1.4.3 as a full release to populate both channels.
+
+## Distribution updates (introduced after 1.4.2)
 
 - Add release-driven GitHub Pages publication of beta/stable p2 update channels and a latest-stable alias.
 - Publish exact release ZIPs with checksums, p2 validation, versioned child repositories and regression tests.

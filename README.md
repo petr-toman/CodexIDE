@@ -2,15 +2,19 @@
 
 ## Quick start: install and update in Eclipse
 
-**Eclipse update site — beta channel:**
+**Eclipse update site — stable channel:**
+
+### [https://petr-toman.github.io/CodexIDE/updates/stable/](https://petr-toman.github.io/CodexIDE/updates/stable/)
+
+**Beta channel (includes stable releases):**
 
 ### [https://petr-toman.github.io/CodexIDE/updates/beta/](https://petr-toman.github.io/CodexIDE/updates/beta/)
 
 1. Open **Help → Install New Software… → Add…** in Eclipse.
-2. Paste the URL above into **Location**, select **CodexIDE Community Fork**, and install.
+2. Paste your chosen channel URL into **Location**, select **CodexIDE Community Fork**, and install.
 3. Restart Eclipse. For later versions, use **Help → Check for Updates**.
 
-**Already installed an older version, including from a ZIP?** Add this URL once under
+**Already installed an older version, including from a ZIP?** Add your chosen channel URL once under
 **Preferences → Install/Update → Available Software Sites** and keep it enabled.
 Eclipse can then offer a newer compatible version of the existing plugin; a fresh installation
 is normally unnecessary. Automatic checking/downloading is available under
@@ -28,16 +32,18 @@ Requires **Java 21+**, **Eclipse 2025-12+**, and an installed, authenticated **C
 
 ---
 
-> **Community fork — 1.4.2 beta:** improved macOS CLI discovery, persistent settings and
+> **Community fork — 1.4.3:** improved macOS CLI discovery, persistent settings and
 > conversations, compact command logs, connection recovery and safe message restoration.
 > Both implementation iterations are included in `main`. Basic operation has been tested in
-> Eclipse by the maintainer (2026-11-28); this remains a beta, with ADT-specific integration planned.
+> Eclipse by the maintainer (2026-11-28). The preferences page includes CLI setup help;
+> extended ADT integration remains planned.
 >
 > [Install and configure (Czech)](docs/INSTALL_CS.md) · [Build and testing](docs/DEVELOPMENT.md) ·
 > [Roadmap (Czech)](docs/ROADMAP_CS.md) · [Changes](CHANGELOG.md) ·
 > [Download builds](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain).
 >
-> Install from the live [beta update site](https://petr-toman.github.io/CodexIDE/updates/beta/)
+> Install from the [stable update site](https://petr-toman.github.io/CodexIDE/updates/stable/)
+> or the [beta channel](https://petr-toman.github.io/CodexIDE/updates/beta/)
 > or use a release ZIP. Maintainers: see [publication instructions](docs/PUBLISHING.md).
 > The codexide.org/com update sites belong to upstream and do not distribute these fork changes.
 
@@ -204,7 +210,7 @@ or retrieve a build artifact:
 1. Open [Build and regression tests](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    and select a successful run for **main**. Download **CodexIDE-update-site** under Artifacts
    (GitHub sign-in may be required).
-2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.2-SNAPSHOT.zip`.
+2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.3-SNAPSHOT.zip`.
    If you already have a standalone update-site ZIP, use it directly.
 3. In Eclipse select **Help → Install New Software… → Add… → Archive…** and choose the
    **inner update-site ZIP**. Select **CodexIDE Community Fork**, complete installation and restart.

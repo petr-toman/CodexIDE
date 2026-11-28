@@ -13,7 +13,7 @@ bash scripts/test.sh
 xvfb-run -a bash scripts/test.sh --ui
 ```
 
-Output: `repository/target/codexide-update-site-1.4.2-SNAPSHOT.zip` (Eclipse p2 archive).
+Output: `repository/target/codexide-update-site-1.4.3-SNAPSHOT.zip` (Eclipse p2 archive).
 CI builds and tests on Linux (including native SWT), plus core/process smoke tests on macOS and Windows. Linux attaches this ZIP. No API/SAP credentials are required for tests.
 For PDE, import the root as an Existing Project into Workspace and run an Eclipse Application
 against a separate test workspace. Manifest, plugin.xml, .project and .classpath are included.
@@ -49,7 +49,7 @@ Both implementation PRs are included in `main`. At the tested implementation hea
 GitHub Actions passed on Linux, macOS and Windows; native SWT execution is Linux only.
 The maintainer reported successful Eclipse testing before requesting the merge.
 That report is basic user acceptance, not a claim that every scenario/platform below was tested.
-SAP tools and paid models are not used by CI. Version 1.4.2 is still a beta.
+SAP tools and paid models are not used by CI. The 1.4.3 release adds preferences help and uses the same tested transport/session behavior.
 
 ## Manual acceptance checklist for further builds
 

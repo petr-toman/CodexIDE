@@ -9,7 +9,8 @@ konverzací, dokování a přepínatelné omezené výpisy. Obě iterace jsou za
 
 CI prošlo na Linuxu, macOS a Windows; nativní SWT testy běží na Linuxu. Dne 28. 11. 2026
 uživatel potvrdil úspěšné testy v Eclipse. Falešný app-server a tento provozní test nenahrazují
-ověření všech konkrétních SAP operací; beta proto zůstává označená jako beta.
+ověření všech konkrétních SAP operací. Verze 1.4.3 přidává nápovědu v nastavení a
+je připravena pro stable i beta kanál; toto označení nerozšiřuje ověřený rozsah SAP integrace.
 
 ## 2. Propojení s ADT editorem
 

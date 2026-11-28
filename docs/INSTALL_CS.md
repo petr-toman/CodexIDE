@@ -1,4 +1,4 @@
-# CodexIDE Community Fork — instalace a provoz (1.4.2 beta)
+# CodexIDE Community Fork — instalace a provoz (1.4.3)
 
 Fork vychází z openconcerto/CodexIDE. Používá původní Java/SWT rozhraní a stejný Codex app-server.
 Nepřidává další AI server ani nemění přihlášení k Codex CLI.
@@ -7,7 +7,8 @@ Nepřidává další AI server ani nemění přihlášení k Codex CLI.
 
 Obě dokončené iterace jsou součástí `main`: spouštění CLI, ukládání nastavení a konverzací,
 přepínač výpisů a zotavení po chybě. Dne 28. 11. 2026 uživatel potvrdil úspěšné testy v Eclipse.
-Verze zůstává beta; rozšířená integrace ADT a MCP formuláře jsou v dalším plánu.
+Verze 1.4.3 doplňuje na hlavní stránku nastavení požadavky a odkaz na instalaci CLI.
+Rozšířená integrace ADT a MCP formuláře jsou v dalším plánu.
 
 ## Předpoklady
 
@@ -15,11 +16,12 @@ Verze zůstává beta; rozšířená integrace ADT a MCP formuláře jsou v dal�
 - Nainstalovaný a přihlášený Codex CLI (`codex --version`, `codex login status`).
 - Pro SAP navíc ADT, přihlášený SAP projekt a zapnutý ADT MCP server.
 
-## Instalace přes URL (po zapnutí GitHub Pages)
+## Instalace přes URL
 
 1. **Help → Install New Software… → Add…**.
-2. **Name:** `CodexIDE Community Fork (beta)`.
-3. **Location:** `https://petr-toman.github.io/CodexIDE/updates/beta/`.
+2. **Name:** `CodexIDE Community Fork (stable)`.
+3. **Location:** `https://petr-toman.github.io/CodexIDE/updates/stable/`.
+   Pro beta vydání použijte `https://petr-toman.github.io/CodexIDE/updates/beta/`.
 4. Vyberte plugin, potvrďte instalaci a restartujte Eclipse.
 
 Tuto adresu ponechte zapnutou v **Preferences → Install/Update → Available Software Sites**.
@@ -28,7 +30,8 @@ lze nastavit v **Install/Update → Automatic Updates**. Adresu je možné přid
 
 Beta kanál obsahuje veřejně vydané beta i stabilní verze. Adresy `/updates/stable/` a
 `/updates/latest/` poskytují pouze stabilní vydání a do prvního takového vydání budou prázdné.
-Zapnutí Pages a první publikování popisuje [PUBLISHING.md](PUBLISHING.md); do té doby použijte ZIP.
+GitHub Pages jsou zapnuté. Vydání `v1.4.3` publikujte bez příznaku pre-release; po úspěšném
+nasazení se stejný balíček objeví v obou kanálech. Postup popisuje [PUBLISHING.md](PUBLISHING.md).
 
 ## Instalace ZIP
 
@@ -38,7 +41,7 @@ Případně lze použít artefakt sestavení:
 1. Na [GitHub Actions](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    otevřete úspěšný běh větve **main** a stáhněte artefakt **CodexIDE-update-site**.
    Stažení může vyžadovat přihlášení ke GitHubu. Rozbalte vnější ZIP: uvnitř je instalační
-   `codexide-update-site-1.4.2-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
+   `codexide-update-site-1.4.3-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
 2. Eclipse → **Help → Install New Software… → Add… → Archive…** a vyberte ZIP update site.
 3. Zvolte **CodexIDE Community Fork**, potvrďte instalaci a restartujte Eclipse.
 4. Pokud již nainstalovaný upstream blokuje aktualizaci, odinstalujte pouze CodexIDE v
@@ -47,7 +50,7 @@ Případně lze použít artefakt sestavení:
 
 Fork zachovává ID `org.codexide`, aby navázal na existující nastavení a pohledy.
 Upstream a fork nejsou určeny k souběžné instalaci jako dva oddělené pluginy.
-Testovací balíček není podepsaný vydavatelským certifikátem.
+Balíček není podepsaný vydavatelským certifikátem.
 Adresy codexide.org/com instalují upstream, ne tento fork. Pro automatické aktualizace
 použijte výše uvedený kanál našeho forku; ruční instalace přes **Archive…** zůstává dostupná.
 
