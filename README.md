@@ -1,5 +1,33 @@
 <h1 align="center">CODEXIDE</h1>
 
+## Quick start: install and update in Eclipse
+
+**Eclipse update site — beta channel:**
+
+### [https://petr-toman.github.io/CodexIDE/updates/beta/](https://petr-toman.github.io/CodexIDE/updates/beta/)
+
+1. Open **Help → Install New Software… → Add…** in Eclipse.
+2. Paste the URL above into **Location**, select **CodexIDE Community Fork**, and install.
+3. Restart Eclipse. For later versions, use **Help → Check for Updates**.
+
+**Already installed an older version, including from a ZIP?** Add this URL once under
+**Preferences → Install/Update → Available Software Sites** and keep it enabled.
+Eclipse can then offer a newer compatible version of the existing plugin; a fresh installation
+is normally unnecessary. Automatic checking/downloading is available under
+**Install/Update → Automatic Updates**; installation may require confirmation and a restart.
+
+A new version appears after its release has been published **and the update-site deployment
+has succeeded**. It must have a higher internal Eclipse/OSGi plugin and feature version than
+the installed one; renaming a ZIP or creating another GitHub tag alone does not create an update.
+The beta channel includes published beta and stable releases. A release with the same installed
+version is correctly not offered again.
+
+Requires **Java 21+**, **Eclipse 2025-12+**, and an installed, authenticated **Codex CLI**.
+[Detailed installation guide (Czech)](docs/INSTALL_CS.md) ·
+[Release ZIP downloads](https://github.com/petr-toman/CodexIDE/releases)
+
+---
+
 > **Community fork — 1.4.2 beta:** improved macOS CLI discovery, persistent settings and
 > conversations, compact command logs, connection recovery and safe message restoration.
 > Both implementation iterations are included in `main`. Basic operation has been tested in
@@ -9,8 +37,8 @@
 > [Roadmap (Czech)](docs/ROADMAP_CS.md) · [Changes](CHANGELOG.md) ·
 > [Download builds](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain).
 >
-> Install from the [beta update site](https://petr-toman.github.io/CodexIDE/updates/beta/)
-> once [GitHub Pages publication](docs/PUBLISHING.md) is enabled, or use a release ZIP.
+> Install from the live [beta update site](https://petr-toman.github.io/CodexIDE/updates/beta/)
+> or use a release ZIP. Maintainers: see [publication instructions](docs/PUBLISHING.md).
 > The codexide.org/com update sites belong to upstream and do not distribute these fork changes.
 
 <p align="center">
@@ -156,7 +184,7 @@ Pick your model, choose Code or Ask mode, set a reasoning effort, follow the liv
 
 ### Install from the update URL
 
-After the one-time [Pages setup](docs/PUBLISHING.md), use:
+The public beta update site is available. Use:
 
 1. **Help → Install New Software… → Add…**.
 2. Name: **CodexIDE Community Fork (beta)**.
@@ -166,7 +194,7 @@ After the one-time [Pages setup](docs/PUBLISHING.md), use:
 The beta channel includes published beta and stable releases. `/updates/stable/` and
 `/updates/latest/` contain only full stable releases and remain empty until one is published.
 Automatic checking/downloading is configured in **Preferences → Install/Update → Automatic Updates**.
-If the site is not deployed yet, use a release ZIP as described below.
+Release ZIPs remain available for manual or offline installation as described below.
 
 ### Install from a ZIP
 
