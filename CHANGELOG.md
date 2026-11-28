@@ -1,5 +1,13 @@
 # Community fork changes
 
+## 1.4.4 candidate — 2026-11-28
+
+- Replace the attachment `+` with a paperclip using the existing toolbar icon renderer and view-owned image lifetime.
+- Preserve the 1.4.3 image chooser and input/request path. This candidate adds no general document-upload support.
+- Add a native test using the real chat Send action and a fake app-server: assert exact `localImage` paths in `turn/start`, `turn/steer`, and queued image-only requests after the composer clears.
+- User-reported 1.5.x document-attachment visibility remains a separate follow-up: a UI chip/file mention is not proof that the LLM received the file contents. Verify this candidate in Eclipse before publishing.
+
+
 ## Rollback to 1.4.3 — 2026-11-28
 
 - Withdraw 1.5.0/1.5.1 after user testing found multiple problems; fully revert their implementation, build/test and documentation changes.

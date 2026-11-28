@@ -163,6 +163,18 @@ final class ConversationTabIcons {
         });
     }
 
+    /** Attachment paperclip, using the same HiDPI renderer as the existing toolbar icons. */
+    static ImageDescriptor paperclipDescriptor() {
+        return descriptor(canvas -> {
+            final float[] points = { 6f,9.5f, 10f,5.5f, 11.5f,5.5f, 12.2f,7f,
+                    11.5f,8.4f, 6.8f,13f, 4.5f,13f, 3f,11.5f, 3f,9.5f,
+                    9.2f,3.5f, 11.5f,2.5f, 14f,4.5f, 14.5f,7f, 13.2f,9.5f, 7.5f,15f };
+            for (int i = 0; i < points.length - 2; i += 2) {
+                canvas.segment(points[i], points[i+1], points[i+2], points[i+3], 0.65f, BUBBLE_COLOR, 1f);
+            }
+        });
+    }
+
     /** Toolbar icon "refresh": open circular arrow turning clockwise. */
     static ImageDescriptor refreshDescriptor() {
         return descriptor(new Painter() {

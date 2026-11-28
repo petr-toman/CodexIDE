@@ -1,6 +1,7 @@
 <h1 align="center">CODEXIDE</h1>
 
-> **Current baseline: 1.4.3. Versions 1.5.0 and 1.5.1 are withdrawn.**
+> **Stable baseline: 1.4.3. Current candidate on main: 1.4.4 (paperclip only).**
+> Versions 1.5.0 and 1.5.1 are withdrawn. The candidate must be checked in Eclipse before publication.
 > The 1.5.x UI changes have been reverted from `main` after user testing. The beta/stable/latest
 > channels exclude those versions. If already installed, use Eclipse **Installation Details →
 > Installation History → Revert** to return to a configuration with 1.4.3; Check for Updates
@@ -217,7 +218,7 @@ or retrieve a build artifact:
 1. Open [Build and regression tests](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    and select a successful run for **main**. Download **CodexIDE-update-site** under Artifacts
    (GitHub sign-in may be required).
-2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.3-SNAPSHOT.zip`.
+2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.4-SNAPSHOT.zip`.
    If you already have a standalone update-site ZIP, use it directly.
 3. In Eclipse select **Help → Install New Software… → Add… → Archive…** and choose the
    **inner update-site ZIP**. Select **CodexIDE Community Fork**, complete installation and restart.

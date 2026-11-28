@@ -43,3 +43,10 @@ Postupné načítání historie, méně živých widgetů, sbalitelné karty ná
 měnící se části Markdownu, hledání v konverzaci a tlačítko přechodu na nejnovější zprávu.
 Vycházet z měření skutečné konverzace a počtu widgetů. Omezování výpisů již z první bety
 zachovat.
+
+## Hlášený problém příloh v odložené 1.5.x
+
+Uživatel viděl soubory v GUI, ale Codex/model jejich obsah nedostal. Další změnu příloh proto
+ověřit od výběru v UI přes skutečný app-server request až po rozpoznání obsahu modelem.
+Pouhá přítomnost názvu/odkazu `mention` není důkazem předání obsahu dokumentu.
+Kandidát 1.4.4 zachovává obrázkové přílohy 1.4.3; obecné dokumenty řešit odděleně.

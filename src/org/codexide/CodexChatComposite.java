@@ -58,6 +58,7 @@ import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.FontData;
+import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.graphics.ImageData;
 import org.eclipse.swt.graphics.ImageLoader;
 import org.eclipse.swt.graphics.Point;
@@ -100,7 +101,7 @@ import org.eclipse.swt.widgets.ToolTip;
  * sandbox, "Code" = workspace write, "Full Access" = no sandbox, "Plan" = plan mode), an
  * approval-policy selector, a combined model + reasoning-effort selector (each model is a submenu
  * listing the efforts), the account quota percentage with a context-window fill ring whose tooltip
- * carries the conversation's token usage (both hidden until known), a borderless "+" attach button
+ * carries the conversation's token usage (both hidden until known), a paperclip attachment button
  * and the send button. The selectors are flat toolbar drop-downs (no border, panel background)
  * popping menus. The chosen sandbox and approval policy are applied to every turn the surface
  * starts. While plan mode is on, every turn the surface starts is forced into a read-only sandbox
@@ -231,7 +232,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             history.reflow(false); notifyStateChanged();
         }
     }
-    /** Borderless "+" icon next to the send button; attaches an image to the next message. */
+    /** Paperclip icon next to the send button; attaches an image to the next message. */
     private final ToolItem attachButton;
     /** Toolbar containing composer attachment and optional audio actions. */
     private final ToolBar attachBar;
@@ -727,7 +728,9 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
 
         attachBar = new ToolBar(bottomBar, SWT.FLAT);
         attachButton = new ToolItem(attachBar, SWT.PUSH);
-        attachButton.setText("+");
+        final Image attachmentIcon = ConversationTabIcons.paperclipDescriptor().createImage(getDisplay());
+        attachButton.setImage(attachmentIcon);
+        attachBar.addDisposeListener(event -> attachmentIcon.dispose());
         attachButton.setToolTipText("Attach an image (or paste one with Ctrl+V)");
         attachButton.setEnabled(false);
         attachButton.addSelectionListener(new SelectionAdapter() {

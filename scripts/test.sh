@@ -28,4 +28,5 @@ java @target/regression-java.args org.codexide.RecoveryTests
 if [[ "${1:-}" == "--ui" ]]; then
   java @target/regression-java.args org.codexide.ChatUiTests
   java @target/regression-java.args org.codexide.RecoveryUiTests
+  java @target/regression-java.args org.codexide.AttachmentRequestUiTests
 fi

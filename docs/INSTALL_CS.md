@@ -19,6 +19,15 @@ Verze 1.5.0 a 1.5.1 byly po uživatelském testování staženy z aktualizační
 Samotné **Check for Updates** nainstalovanou 1.5.x automaticky nesníží na 1.4.3.
 Ponechte zapnutý příslušný update kanál; stažené verze se z něj již nenabízejí.
 
+## Kandidát 1.4.4: pouze sponka
+
+Sestavení 1.4.4 vychází z 1.4.3 a mění pouze ikonu přiložení obrázku z `+` na sponku.
+Nejprve jej nainstalujte přes **Install New Software → Add → Archive** a ověřte novou i starší
+konverzaci. Přiložte PNG/JPG a požádejte model o popis viditelného obsahu obrázku; tento test
+potvrzuje víc než pouhý výskyt přílohy v GUI. Základní podpora příloh je stále obrázková.
+Obecné PDF/ABAP/XML přílohy budou samostatná iterace s ověřením skutečného obsahu pro model.
+Veřejné update kanály zůstávají na 1.4.3 do výslovného publikování nového releasu.
+
 ## Aktuální stav
 
 Obě dokončené iterace jsou součástí `main`: spouštění CLI, ukládání nastavení a konverzací,
@@ -57,7 +66,7 @@ Případně lze použít artefakt sestavení:
 1. Na [GitHub Actions](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    otevřete úspěšný běh větve **main** a stáhněte artefakt **CodexIDE-update-site**.
    Stažení může vyžadovat přihlášení ke GitHubu. Rozbalte vnější ZIP: uvnitř je instalační
-   `codexide-update-site-1.4.3-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
+   `codexide-update-site-1.4.4-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
 2. Eclipse → **Help → Install New Software… → Add… → Archive…** a vyberte ZIP update site.
 3. Zvolte **CodexIDE Community Fork**, potvrďte instalaci a restartujte Eclipse.
 4. Pokud již nainstalovaný upstream blokuje aktualizaci, odinstalujte pouze CodexIDE v
