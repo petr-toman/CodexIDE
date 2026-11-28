@@ -52,6 +52,7 @@ public final class SwtApprovalHandler implements CodexServerRequestHandler {
         }
     }
 
+    private volatile boolean closed;
     private final Display display;
     private final CodexUiSession session;
     /**
@@ -84,12 +85,24 @@ public final class SwtApprovalHandler implements CodexServerRequestHandler {
         }
     }
 
+    /** Cancel old prompts when their process disappears. Never carry decisions into a new process. */
+    public void close() {
+        final java.util.List<Runnable> dismissals;
+        synchronized (pendingDismissals) {
+            closed = true;
+            dismissals = new java.util.ArrayList<>(pendingDismissals.values());
+            pendingDismissals.clear();
+        }
+        for (final Runnable dismissal : dismissals) { dismissal.run(); }
+    }
+
     /** Registers the dismissal action of a pending prompt under its request id. */
     private String registerPending(final Object requestId, final Runnable dismissal) {
         final String key = requestId == null ? null : String.valueOf(requestId);
         if (key != null) {
             synchronized (pendingDismissals) {
-                pendingDismissals.put(key, dismissal);
+                if (closed) { dismissal.run(); }
+                else { pendingDismissals.put(key, dismissal); }
             }
         }
         return key;
@@ -179,7 +192,7 @@ public final class SwtApprovalHandler implements CodexServerRequestHandler {
             @Override
             public void run() {
                 final Shell parent = dialogParent(chat);
-                if (parent == null) {
+                if (closed || parent == null) {
                     return;
                 }
                 final MessageBox box = new MessageBox(parent,
@@ -269,6 +282,15 @@ public final class SwtApprovalHandler implements CodexServerRequestHandler {
     private ApprovalDecision decide(final ApprovalRequest request, final String title,
                                     final String message, final String summary) {
         final ChatPeer chat = session.chatFor(request.threadId());
+        if (chat != null && !closed) { chat.onWaitingForUser(true); }
+        try { return decidePrompt(request, title, message, summary); }
+        finally { if (chat != null && !closed) { chat.onWaitingForUser(false); } }
+    }
+
+    private ApprovalDecision decidePrompt(final ApprovalRequest request, final String title,
+                                    final String message, final String summary) {
+        if (closed) { return ApprovalDecision.decline(); }
+        final ChatPeer chat = session.chatFor(request.threadId());
         if (chat != null && chat.isAutoApprove()) {
             chat.postInfo("✔ Auto-approved: " + summary);
             return ApprovalDecision.accept();
@@ -306,7 +328,7 @@ public final class SwtApprovalHandler implements CodexServerRequestHandler {
             @Override
             public void run() {
                 final Shell parent = dialogParent(chat);
-                if (parent == null) {
+                if (closed || parent == null) {
                     return;
                 }
                 shown[0] = openApprovalDialog(parent, request.requestId(), title, message, decision);
@@ -438,10 +460,12 @@ public final class SwtApprovalHandler implements CodexServerRequestHandler {
     @Override
     public JSONObject onUserInputRequest(final JSONObject params) {
         final String threadId = params.optString("threadId", null);
-        if (threadId != null) {
+        if (!closed && threadId != null) {
             final ChatPeer chat = session.chatFor(threadId);
             if (chat != null) {
-                return chat.promptUserInput(params);
+                chat.onWaitingForUser(true);
+                try { return chat.promptUserInput(params); }
+                finally { chat.onWaitingForUser(false); }
             }
         }
         // Valid wire form for "no answers": ToolRequestUserInputResponse requires answers.

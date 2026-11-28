@@ -15,12 +15,19 @@ final class UiListener implements CodexEventListener {
      * 
      */
     private final CodexChatComposite codexChatComposite;
+    private final org.codexide.codex.CodexHarnessClient source;
 
     /**
      * @param codexChatComposite
      */
-    UiListener(CodexChatComposite codexChatComposite) {
+    UiListener(CodexChatComposite codexChatComposite, org.codexide.codex.CodexHarnessClient source) {
         this.codexChatComposite = codexChatComposite;
+        this.source = source;
+    }
+
+    private boolean isCurrent() { return source == codexChatComposite.session.client() && source.peer().isOpen(); }
+    private void asyncExec(final Runnable task) {
+        codexChatComposite.asyncExec(() -> { if (isCurrent()) { task.run(); } });
     }
 
     /**
@@ -28,6 +35,7 @@ final class UiListener implements CodexEventListener {
      * Params without a threadId are accepted for safety.
      */
     private boolean isOurs(final JSONObject params) {
+        if (!isCurrent()) { return false; }
         final String eventThread = params == null ? null : params.optString("threadId", null);
         if (eventThread == null) {
             return true;
@@ -43,8 +51,9 @@ final class UiListener implements CodexEventListener {
         }
         if (turn != null && turn.id() != null) {
             this.codexChatComposite.currentTurnId = turn.id();
+            asyncExec(() -> this.codexChatComposite.interruptIfRequested());
         }
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 UiListener.this.codexChatComposite.setTurnInProgressOnUi(true);
@@ -60,7 +69,7 @@ final class UiListener implements CodexEventListener {
         final boolean failed = turn != null && turn.error() != null;
         final boolean planTurn = this.codexChatComposite.currentTurnIsPlan;
         this.codexChatComposite.currentTurnIsPlan = false;
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 UiListener.this.codexChatComposite.flushDeltas();
@@ -91,7 +100,7 @@ final class UiListener implements CodexEventListener {
         if (!isOurs(params)) {
             return;
         }
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 UiListener.this.codexChatComposite.updateDiff(params);
@@ -104,7 +113,7 @@ final class UiListener implements CodexEventListener {
         if (!isOurs(params)) {
             return;
         }
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 UiListener.this.codexChatComposite.updatePlan(params);
@@ -117,7 +126,7 @@ final class UiListener implements CodexEventListener {
         if (!isOurs(params)) {
             return;
         }
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 UiListener.this.codexChatComposite.updateTokens(params);
@@ -138,7 +147,7 @@ final class UiListener implements CodexEventListener {
         if (!isOurs(params)) {
             return;
         }
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 UiListener.this.codexChatComposite.updateGoalBanner(goal);
@@ -151,7 +160,7 @@ final class UiListener implements CodexEventListener {
         if (!isOurs(params)) {
             return;
         }
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 UiListener.this.codexChatComposite.updateGoalBanner(null);
@@ -161,10 +170,10 @@ final class UiListener implements CodexEventListener {
 
     @Override
     public void onThreadStatusChanged(final String tid, final ThreadStatus status) {
-        if (this.codexChatComposite.threadId == null || !this.codexChatComposite.threadId.equals(tid)) {
+        if (!isCurrent() || this.codexChatComposite.threadId == null || !this.codexChatComposite.threadId.equals(tid)) {
             return;
         }
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 final String label = CodexChatComposite.threadStatusLabel(status);
@@ -180,7 +189,7 @@ final class UiListener implements CodexEventListener {
         if (!isOurs(params)) {
             return;
         }
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 UiListener.this.codexChatComposite.handleItemStarted(item);
@@ -193,7 +202,7 @@ final class UiListener implements CodexEventListener {
         if (!isOurs(params)) {
             return;
         }
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 UiListener.this.codexChatComposite.flushDeltas();
@@ -247,7 +256,7 @@ final class UiListener implements CodexEventListener {
         if (data == null) {
             return;
         }
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 UiListener.this.codexChatComposite.updateApps(data);
@@ -285,7 +294,7 @@ final class UiListener implements CodexEventListener {
         if (!isOurs(params)) {
             return;
         }
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 UiListener.this.codexChatComposite.updateItemProgress(itemId, message);
@@ -376,7 +385,7 @@ final class UiListener implements CodexEventListener {
         if (!isOurs(params)) {
             return;
         }
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 UiListener.this.codexChatComposite.realtimeTranscriptDelta(role, delta);
@@ -390,7 +399,7 @@ final class UiListener implements CodexEventListener {
         if (!isOurs(params)) {
             return;
         }
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 UiListener.this.codexChatComposite.realtimeTranscriptDone(role, text);
@@ -418,7 +427,7 @@ final class UiListener implements CodexEventListener {
             desc.append(" (").append(handlerType).append(")");
         }
         final String description = desc.toString();
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 final ChatBubble bubble = UiListener.this.codexChatComposite.history.addBubble(ChatBubble.Kind.INFO, description, true);
@@ -452,7 +461,7 @@ final class UiListener implements CodexEventListener {
             statusText.append(durationMs).append("ms");
         }
         final String finalStatus = statusText.toString();
-        this.codexChatComposite.asyncExec(new Runnable() {
+        asyncExec(new Runnable() {
             @Override
             public void run() {
                 if (hookId != null) {

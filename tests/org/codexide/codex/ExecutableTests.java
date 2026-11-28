@@ -10,7 +10,8 @@ import org.codexide.codex.model.ClientInfo;
 public final class ExecutableTests {
     public static void main(final String[] args) throws Exception {
         final Path directory = Files.createTempDirectory("codex ide test ");
-        final Path cli = directory.resolve("codex");
+        final boolean windows = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+        final Path cli = directory.resolve(windows ? "codex.exe" : "codex");
         final String previousProperty = System.getProperty("codex.executable");
         try {
             Files.writeString(cli, "#!/usr/bin/env python3\nimport sys,json,os\n"
@@ -31,6 +32,11 @@ public final class ExecutableTests {
             }
             final CodexClientOptions options = new CodexClientOptions();
             CodexExecutable.configure(options, cli.toString());
+            if (windows) {
+                // A Windows executable cannot use a shebang. Execute the same fake
+                // server through Python, keeping its path-with-spaces argument intact.
+                options.command(java.util.List.of("python", cli.toString(), "app-server"));
+            }
             try (CodexHarnessClient client = CodexHarnessClient.spawn(options, null)) {
                 client.start();
                 RegressionTests.require("test-codex".equals(client.initialize(

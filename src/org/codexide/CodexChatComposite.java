@@ -205,6 +205,32 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     final ChatHistoryPanel history;
     private final Text input;
     private final Button sendButton;
+    private Label connectionLabel;
+    private Button reconnectButton;
+    private CodexUiSession.ConnectionListener connectionListener;
+    private boolean threadReady = true;
+    private boolean stopWhenTurnStarts;
+    private int waitingRequests;
+    private String restoredIdeContext;
+    private final List<SubmissionCard> submissions = new ArrayList<>();
+    private final class SubmissionCard {
+        final OutgoingSubmission submission;
+        String itemId;
+        boolean historyAttempted;
+        final ChatBubble bubble;
+        final SubmissionStatusPanel panel;
+        SubmissionCard(final OutgoingSubmission value, final ChatBubble bubble) {
+            this.submission = value; this.bubble = bubble;
+            panel = new SubmissionStatusPanel(history.getContent(), () -> checkSubmission(this), () -> restoreSubmission(this));
+            history.addComposite(panel, true);
+            refresh();
+        }
+        void refresh() {
+            if (panel.isDisposed()) { return; }
+            panel.refresh(submission.state(), session.isConnected() && threadReady);
+            history.reflow(false); notifyStateChanged();
+        }
+    }
     /** Borderless "+" icon next to the send button; attaches an image to the next message. */
     private final ToolItem attachButton;
     /** Toolbar containing composer attachment and optional audio actions. */
@@ -273,7 +299,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private final StyledText diffText;
     private final Font diffFont;
 
-    private final UiListener uiListener = new UiListener(this);
+    private UiListener uiListener;
+    private org.codexide.codex.CodexHarnessClient listenerClient;
     /** Session-wide rate-limit broadcasts keep the quota label of every open surface in sync. */
     private final CodexUiSession.RateLimitsListener rateLimitsListener = new CodexUiSession.RateLimitsListener() {
         @Override
@@ -391,6 +418,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private long contextLimit = -1;
 
     /** UI-thread only: ThreadItem id -> bubble. */
+    private final Map<String, ThreadItem> receivedUserItems = new HashMap<>();
     private final Map<String, ChatBubble> bubblesById = new HashMap<String, ChatBubble>();
     /** UI-thread only: local user bubble awaiting its server-side item id. */
     private ChatBubble pendingUserBubble;
@@ -475,6 +503,21 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         final Composite inputArea = new Composite(sash, SWT.NONE);
         inputArea.setLayout(new GridLayout(1, false));
 
+        final Composite connectionBar = new Composite(inputArea, SWT.NONE);
+        connectionBar.setLayout(new GridLayout(2, false));
+        connectionBar.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        connectionLabel = new Label(connectionBar, SWT.NONE);
+        connectionLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        reconnectButton = new Button(connectionBar, SWT.PUSH);
+        reconnectButton.setText("Reconnect");
+        reconnectButton.addListener(SWT.Selection, event -> {
+            reconnectButton.setEnabled(false);
+            CodexPlugin.getDefault().restartSession(error -> {
+                if (isDisposed()) { return; }
+                if (error != null) { postInfo("✖ Reconnect failed. Check Preferences > Codex > Connection and retry."); }
+                updateConnectionUi();
+            });
+        });
         attachmentsLabel = new Label(inputArea, SWT.NONE);
         final GridData attachData = new GridData(SWT.FILL, SWT.CENTER, true, false);
         attachData.exclude = true;
@@ -735,6 +778,11 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
 
         sash.setWeights(new int[] { 80, 20 });
 
+        connectionListener = state -> asyncExec(() -> {
+            updateConnectionUi();
+        });
+        session.addConnectionListener(connectionListener);
+
         addDisposeListener(new DisposeListener() {
             @Override
             public void widgetDisposed(final DisposeEvent event) {
@@ -743,6 +791,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                 removePushToTalkMouseUpFilter();
                 pushToTalkController.disposeQuietly();
                 realtimeController.disposeQuietly();
+                session.removeConnectionListener(connectionListener);
                 detach();
                 mentionPopup.dispose();
                 if (diffFont != null && !diffFont.isDisposed()) {
@@ -795,6 +844,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             return;
         }
         threadId = thread.id();
+        threadReady = true;
         fileSearchRoot = thread.cwd();
         renderHistory(historyItems);
         attach();
@@ -805,6 +855,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         loadApps();
 
         loadGoal();
+        updateConnectionUi();
         notifyStateChanged();
     }
 
@@ -1092,43 +1143,165 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     /**
      * Re-binds to the freshly spawned app-server after a session restart: re-attaches the event
      * listener to the new client and resumes the thread so future turns stream again. A turn that
-     * was running on the old process is lost, so its in-progress state is cleared. UI-marshalled.
+     * was running on the old process may be incomplete. UI-marshalled.
      */
     @Override
+    public void onSessionDisconnected() {
+        asyncExec(() -> {
+            threadReady = false;
+            waitingRequests = 0;
+            stopWhenTurnStarts = false;
+            pauseQueue("connection interrupted");
+            for (final SubmissionCard card : submissions) { card.submission.disconnected(); card.refresh(); }
+            if (turnInProgress) {
+                setTurnInProgressOnUi(false);
+                if (turnStateListener != null) { turnStateListener.turnFinished(true); }
+                postInfo("Connection interrupted. The task may be incomplete. Reconnect to inspect history; it will not be sent again automatically.");
+            }
+            updateConnectionUi();
+        });
+    }
+
+    @Override
     public void onSessionRestarted() {
-        asyncExec(new Runnable() {
-            @Override
-            public void run() {
-                final boolean interrupted = turnInProgress;
-                // The old client (and this listener's registration) died with the old process;
-                // re-attach to the new one so notifications flow again.
-                if (listenerAttached && session.client() != null) {
-                    session.client().addListener(uiListener);
+        asyncExec(() -> {
+            threadReady = false;
+            pauseQueue("codex reconnected");
+            final org.codexide.codex.CodexHarnessClient current = session.client();
+            if (listenerAttached) {
+                if (listenerClient != null) { listenerClient.removeListener(uiListener); }
+                listenerClient = current;
+                uiListener = new UiListener(this, current);
+                current.addListener(uiListener);
+            }
+            final String tid = threadId;
+            if (tid == null) { return; }
+            updateConnectionUi();
+            session.execute(() -> {
+                try {
+                    current.threads().resume(tid, null);
+                    final CodexThread stored = current.threads().read(tid, true);
+                    asyncExec(() -> {
+                        if (current != session.client() || !session.isConnected()) { return; }
+                        reconcileHistory(stored);
+                        threadReady = true;
+                        updateConnectionUi();
+                        postInfo("Connection restored. Conversation reloaded; queued messages remain paused.");
+                    });
+                } catch (final Exception ex) {
+                    postInfo("Could not reload this conversation. Reconnect to retry; your draft and saved messages are kept.");
+                    asyncExec(() -> { threadReady = false; updateConnectionUi(); });
                 }
-                if (interrupted) {
-                    pauseQueue("codex restarted");
-                    setTurnInProgressOnUi(false);
-                }
-                final String tid = threadId;
-                if (tid == null) {
-                    return;
-                }
-                postInfo(interrupted ? "⟳ codex restarted — the previous response was interrupted." : "⟳ codex restarted.");
-                // Reload the thread on the new process so turns().start finds it. History is
-                // already on screen, so the resumed items are discarded.
-                session.execute(new Runnable() {
-                    @Override
-                    public void run() {
-                        try {
-                            session.client().threads().resume(tid, null);
-                        } catch (final Exception ex) {
-                            LOGGER.log(Level.WARNING, "Unable to resume the thread after restart", ex);
-                            postInfo("✖ Could not reload this conversation after restart: " + ex.getMessage());
-                        }
-                    }
-                });
+            });
+        });
+    }
+
+    @Override
+    public void onWaitingForUser(final boolean waiting) {
+        asyncExec(() -> { waitingRequests = Math.max(0, waitingRequests + (waiting ? 1 : -1)); updateConnectionUi(); });
+    }
+
+    @Override
+    public void onCapabilitiesLoaded() {
+        asyncExec(() -> {
+            appsLoaded = false; loadApps();
+            if (realtimeController.state() == RealtimeSessionController.State.IDLE) {
+                updateMicButton(RealtimeSessionController.State.IDLE, false);
             }
         });
+    }
+
+    private void updateConnectionUi() {
+        if (connectionLabel == null || connectionLabel.isDisposed()) { return; }
+        final CodexUiSession.ConnectionState state = session.connectionState();
+        connectionLabel.setText(state == CodexUiSession.ConnectionState.CONNECTING ? "Connecting…"
+                : !session.isConnected() ? "Connection interrupted"
+                : !threadReady ? "Connected · conversation needs recovery" : waitingRequests > 0 ? "Waiting for your decision" : "Connected");
+        reconnectButton.setEnabled(state != CodexUiSession.ConnectionState.CONNECTING);
+        // Keep the text editable even while disconnected.
+        if (threadId != null) { sendButton.setEnabled(session.isConnected() && threadReady && !hasUncertainSubmission()); }
+        for (final SubmissionCard card : submissions) { card.refresh(); }
+        connectionLabel.getParent().layout();
+    }
+
+    private boolean hasUncertainSubmission() {
+        for (final SubmissionCard card : submissions) {
+            if (card.submission.state() == OutgoingSubmission.State.UNKNOWN || card.submission.state() == OutgoingSubmission.State.SENDING) { return true; }
+        }
+        return false;
+    }
+
+    private void reconcileHistory(final CodexThread stored) {
+        if (stored == null) { return; }
+        for (final Turn turn : stored.turns()) {
+            if (turn == null) { continue; }
+            for (final ThreadItem item : turn.items()) {
+                if (item == null || item.id() == null) { continue; }
+                boolean matched = false;
+                for (final SubmissionCard card : submissions) {
+                    if (card.itemId == null && card.submission.matches(item) && !bubblesById.containsKey(item.id())) {
+                        card.itemId = item.id(); card.submission.accepted(); card.refresh();
+                        bubblesById.put(item.id(), card.bubble); matched = true; break;
+                    }
+                }
+                if (!matched) {
+                    if (!bubblesById.containsKey(item.id())) { handleItemStarted(item); }
+                    handleItemCompleted(item);
+                }
+            }
+        }
+    }
+
+    private void checkSubmission(final SubmissionCard card) {
+        if (!session.isConnected() || !threadReady) { return; }
+        card.historyAttempted = true;
+        card.panel.check.setEnabled(false);
+        final org.codexide.codex.CodexHarnessClient current = session.client();
+        final String tid = threadId;
+        session.execute(() -> {
+            try {
+                final CodexThread stored = current.threads().read(tid, true);
+                asyncExec(() -> {
+                    reconcileHistory(stored);
+                    if (stored != null && stored.status() != null && "active".equals(stored.status().type())) {
+                        for (final Turn turn : stored.turns()) {
+                            if (turn != null && turn.status() == org.codexide.codex.model.TurnStatus.IN_PROGRESS) {
+                                currentTurnId = turn.id(); setTurnInProgressOnUi(true);
+                            }
+                        }
+                    }
+                    card.refresh(); updateConnectionUi();
+                    if (card.submission.state() == OutgoingSubmission.State.UNKNOWN) {
+                        postInfo("No matching submission found in the returned history. This does not prove non-delivery. Inspect the conversation before restoring a draft.");
+                    }
+                });
+            } catch (final Exception ex) {
+                postInfo("History could not be verified. Keep the saved message and retry after reconnecting.");
+                asyncExec(() -> card.refresh());
+            }
+        });
+    }
+
+    private void restoreSubmission(final SubmissionCard card) {
+        if (card.submission.state() == OutgoingSubmission.State.UNKNOWN && !card.historyAttempted && session.isConnected() && threadReady) {
+            checkSubmission(card);
+            postInfo("Checking history first. If delivery remains unknown, use Edit as draft again after the check.");
+            return;
+        }
+        if (!input.getText().isBlank() || !attachedImages.isEmpty()) {
+            postInfo("Save or clear the current draft first; it has not been overwritten."); return;
+        }
+        if (card.submission.state() == OutgoingSubmission.State.UNKNOWN
+                && !org.eclipse.jface.dialogs.MessageDialog.openConfirm(getShell(), "Delivery is unknown",
+                    "The server may already have accepted this task. Check history first. Restore a draft anyway? Nothing is sent until you press Send.")) { return; }
+        input.setText(card.submission.message.text());
+        attachedImages.addAll(card.submission.message.images());
+        restoredIdeContext = card.submission.message.ideContext();
+        refreshAttachments();
+        submissions.remove(card); card.panel.dispose();
+        // The old bubble is superseded by its restored draft, not another submitted message.
+        if (!card.bubble.isDisposed()) { card.bubble.dispose(); }
+        updateConnectionUi(); notifyStateChanged(); input.setFocus();
     }
 
     /** Adds a discreet info line to the history. Callable from any thread. */
@@ -2120,7 +2293,9 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
 
     private void attach() {
         if (!listenerAttached && session.client() != null) {
-            session.client().addListener(uiListener);
+            listenerClient = session.client();
+            uiListener = new UiListener(this, listenerClient);
+            listenerClient.addListener(uiListener);
             session.addRateLimitsListener(rateLimitsListener);
             session.addSkillsListener(skillsListener);
             // Replays the cached snapshot immediately, so the model menu is filled on open.
@@ -2130,8 +2305,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     }
 
     private void detach() {
-        if (listenerAttached && session.client() != null) {
-            session.client().removeListener(uiListener);
+        if (listenerAttached && listenerClient != null) {
+            listenerClient.removeListener(uiListener);
             listenerAttached = false;
         }
         session.removeRateLimitsListener(rateLimitsListener);
@@ -2148,6 +2323,15 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         for (final ThreadItem item : items) {
             if (item == null || item.id() == null) {
                 continue;
+            }
+            if (item.isType("userMessage")) { receivedUserItems.put(item.id(), item); }
+            SubmissionCard savedCard = null;
+            for (final SubmissionCard card : submissions) {
+                if (card.itemId == null && card.submission.matches(item)) { savedCard = card; break; }
+            }
+            if (savedCard != null) {
+                savedCard.itemId = item.id(); savedCard.submission.accepted(); savedCard.refresh();
+                bubblesById.put(item.id(), savedCard.bubble); continue;
             }
             final ChatBubble bubble = createBubbleFor(item, false);
             if (bubble.kind() == ChatBubble.Kind.INFO) {
@@ -2221,6 +2405,14 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         state.put("model", selectedModelId == null ? "" : selectedModelId);
         state.put("effort", selectedEffort == null ? "" : selectedEffort.wire());
         state.put("draft", input.getText());
+        state.putOpt("draftContext", restoredIdeContext);
+        final JSONArray draftImages = new JSONArray(); for (final String image : attachedImages) { draftImages.add(image); }
+        state.put("draftImages", draftImages);
+        final JSONArray recovery = new JSONArray();
+        for (final SubmissionCard card : submissions) {
+            if (card.submission.state() != OutgoingSubmission.State.ACCEPTED) { recovery.add(card.submission.toJson()); }
+        }
+        state.put("submissions", recovery);
         return state;
     }
 
@@ -2235,6 +2427,26 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         applyModelSelection(model.isEmpty() ? null : model, model.isEmpty() ? DEFAULT_MODEL_LABEL : model,
                 ReasoningEffort.fromWire(state.optString("effort", "")));
         setDraft(state.optString("draft", ""));
+        restoredIdeContext = state.optString("draftContext", null);
+        attachedImages.clear();
+        final JSONArray images = state.optJSONArray("draftImages");
+        if (images != null) { for (int i = 0; i < images.size(); i++) { attachedImages.add(images.optString(i, "")); } }
+        refreshAttachments();
+        if (submissions.isEmpty()) {
+            final JSONArray recovery = state.optJSONArray("submissions");
+            if (recovery != null) { for (int i = 0; i < recovery.size(); i++) {
+                final JSONObject value = recovery.optJSONObject(i); if (value == null) { continue; }
+                final OutgoingSubmission saved = OutgoingSubmission.fromJson(value);
+                ThreadItem confirmed = null;
+                for (final ThreadItem received : receivedUserItems.values()) { if (saved.matches(received)) { confirmed = received; break; } }
+                final ChatBubble bubble = confirmed == null ? history.addBubble(ChatBubble.Kind.USER, saved.message.text(), false) : bubblesById.get(confirmed.id());
+                if (confirmed != null) { saved.accepted(); }
+                final SubmissionCard restored = new SubmissionCard(saved, bubble);
+                if (confirmed != null) { restored.itemId = confirmed.id(); }
+                submissions.add(restored);
+            } }
+        }
+        updateConnectionUi();
     }
 
     /** UI thread only: menu of the mode selector. */
@@ -2379,6 +2591,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             retryThreadStart();
             return;
         }
+        if (threadId != null && (!session.isConnected() || !threadReady || hasUncertainSubmission())) { return; }
         final String message = input.getText().trim();
         if (message.isEmpty() && attachedImages.isEmpty()) {
             return;
@@ -2388,7 +2601,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             return;
         }
         input.setText("");
-        final String context = contextProvider == null ? null : contextProvider.ideContext();
+        final String context = restoredIdeContext != null ? restoredIdeContext : contextProvider == null ? null : contextProvider.ideContext();
+        restoredIdeContext = null;
         sendText(message, context);
     }
 
@@ -2412,11 +2626,13 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             queueStartupSubmission(message);
             return;
         }
-        final String context = contextProvider == null ? null : contextProvider.ideContext();
-        queuePanel.add(new QueuedMessage(message, context, attachedImages));
+        final String context = restoredIdeContext != null ? restoredIdeContext : contextProvider == null ? null : contextProvider.ideContext();
+        final QueuedMessage queued = new QueuedMessage(message, context, attachedImages);
+        restoredIdeContext = null;
         attachedImages.clear();
         input.setText("");
         refreshAttachments();
+        queuePanel.add(queued);
         // The panel notifies us back, which drains the queue when nothing is running.
     }
 
@@ -2430,7 +2646,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
      * {@code sendText} at that moment, not when the message was queued.
      */
     private void sendQueuedIfReady() {
-        if (threadId == null || turnInProgress || queuePanel.isPaused() || startupPendingMessage != null || queuePanel.isEmpty()) {
+        if (!session.isConnected() || !threadReady || hasUncertainSubmission() || threadId == null || turnInProgress || queuePanel.isPaused() || startupPendingMessage != null || queuePanel.isEmpty()) {
             return;
         }
         final QueuedMessage next = queuePanel.poll();
@@ -2476,10 +2692,9 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
      * the next message never leaves on the back of a broken or deliberately stopped turn.
      */
     void pauseQueue(final String reason) {
-        if (queuePanel.isDisposed() || queuePanel.isEmpty() || queuePanel.isPaused()) {
-            return;
-        }
+        if (queuePanel.isDisposed() || queuePanel.isPaused()) { return; }
         queuePanel.setPaused(true, reason);
+        if (queuePanel.isEmpty()) { return; }
         // "‖" rather than ⏸: the media-control glyphs fall back to an empty box in the UI font.
         postInfo("‖ Queue paused (" + reason + "): " + queuePanel.size() + " message(s) kept, select \"Resume\" to send them.");
     }
@@ -2584,6 +2799,12 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         if (threadId == null || message.isEmpty() && images.isEmpty()) {
             return;
         }
+        if (!session.isConnected() || !threadReady || hasUncertainSubmission()) {
+            pauseQueue("connection not ready");
+            queuePanel.add(new QueuedMessage(message, ideContext, images));
+            queuePanel.setPaused(true, "connection not ready");
+            return;
+        }
         final String bubbleText = message.isEmpty() ? "📎 (image)" : message;
         removeStartupPreview();
         pendingUserBubble = history.addBubble(ChatBubble.Kind.USER, bubbleText, true);
@@ -2602,8 +2823,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         final CollaborationMode collaboration = model == null ? null : plan ? CollaborationMode.plan(model, effort) : CollaborationMode.defaultMode(model, effort);
         String wireText = ideContext == null || ideContext.isEmpty() ? message : message + "\n\n" + ideContext;
         if (plan) {
-            wireText = "[Plan mode] Do NOT modify anything: this turn runs in a read-only sandbox, so any write or"
-                    + " state-changing command will fail : do not attempt them (including builds and test runs)." + " Explore the code as much as needed, then produce a detailed implementation plan:"
+            wireText = "[Plan mode] Analyze only. Do NOT modify files or SAP objects, and do not call state-changing MCP tools."
+                    + " The local sandbox is read-only; external MCP permissions are configured separately." + " Explore the code as much as needed, then produce a detailed implementation plan:"
                     + " numbered steps, files to change, risks, and open questions. Use the plan tool" + " (update_plan) to structure the steps, and end your reply with the full plan in markdown."
                     + (collaboration == null ? ""
                             : " If a key decision is ambiguous, first ask the user with the request_user_input tool" + " (short multiple-choice options) before finalizing the plan.")
@@ -2612,8 +2833,16 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         final String wireMessage = wireText;
         final String targetThread = threadId;
         final String targetTurn = currentTurnId;
-        // Hard guarantee: a plan-mode turn cannot write or escalate; otherwise the turn carries
-        // the sandbox and approval policy currently picked in the bottom-bar selectors.
+        final org.codexide.codex.CodexHarnessClient sendingClient = session.client();
+        final List<InputItem> wireItems = buildInput(wireMessage, images);
+        final JSONArray wireArray = new JSONArray();
+        for (final InputItem item : wireItems) { wireArray.add(item.toJson()); }
+        final SubmissionCard card = new SubmissionCard(new OutgoingSubmission(
+                new QueuedMessage(message, ideContext, images), wireArray, bubblesById.keySet()), pendingUserBubble);
+        submissions.add(card);
+        updateConnectionUi(); notifyStateChanged();
+        // Local sandbox policy; external MCP operations have their own approval boundary.
+        // Apply the local sandbox/approval policy selected for this turn.
         final SandboxPolicy sandbox = plan ? SandboxPolicy.readOnly() : sandboxForMode();
         final ApprovalPolicy approval = plan ? ApprovalPolicy.NEVER : selectedApproval;
         final JSONObject outputSchema = steer ? null : nextTurnOutputSchema;
@@ -2628,10 +2857,10 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             public void run() {
                 try {
                     if (steer) {
-                        session.client().turns().steer(targetThread, targetTurn, buildInput(wireMessage, images));
+                        sendingClient.turns().steer(targetThread, targetTurn, wireItems);
                     } else {
                         final TurnStartParams params = new TurnStartParams(targetThread);
-                        for (final InputItem item : buildInput(wireMessage, images)) {
+                        for (final InputItem item : wireItems) {
                             params.addInput(item);
                         }
                         if (model != null) {
@@ -2652,15 +2881,25 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                         if (collaboration != null) {
                             params.collaborationMode(collaboration);
                         }
-                        final Turn turn = session.client().turns().start(params);
-                        if (turn != null) {
-                            currentTurnId = turn.id();
-                        }
+                        final Turn turn = sendingClient.turns().start(params);
+                        if (turn == null || turn.id() == null) { throw new org.codexide.codex.rpc.JsonRpcException("No turn acknowledgement", true); }
+                        asyncExec(() -> {
+                            if (session.client() == sendingClient && session.isConnected() && turnInProgress) {
+                                currentTurnId = turn.id();
+                                if (stopWhenTurnStarts) { interruptTurn(); }
+                            }
+                        });
                     }
+                    card.submission.accepted();
+                    asyncExec(() -> { card.refresh(); updateConnectionUi(); sendQueuedIfReady(); });
                 } catch (final Exception ex) {
+                    final boolean unknown = !(ex instanceof org.codexide.codex.rpc.JsonRpcException rpc) || rpc.outcomeUnknown();
+                    card.submission.failed(unknown);
+                    asyncExec(() -> { card.refresh(); updateConnectionUi(); });
                     LOGGER.log(Level.SEVERE, "Unable to send the message", ex);
                     postInfo("✖ Unable to send: " + ex);
-                    if (!steer) {
+                    asyncExec(() -> pauseQueue("the send failed"));
+                    if (!steer && card.submission.state() != OutgoingSubmission.State.ACCEPTED) {
                         currentTurnHasStructuredVerdict = false;
                         currentTurnIsPlan = false;
                         asyncExec(new Runnable() {
@@ -2775,22 +3014,29 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
      * Interrupts the running turn, if any. UI thread only; hosts expose this as their own control
      * (e.g. a view toolbar button) and track availability through {@link TurnStateListener}.
      */
+    void interruptIfRequested() { if (stopWhenTurnStarts) { interruptTurn(); } }
+
     public void interruptTurn() {
         final String targetThread = threadId;
         final String targetTurn = currentTurnId;
-        if (targetThread == null || targetTurn == null) {
+        if (targetThread == null) { return; }
+        pauseQueue("turn interrupted");
+        if (targetTurn == null) {
+            if (turnInProgress) { stopWhenTurnStarts = true; postInfo("Stop requested; waiting for the server to identify the turn. Reconnect if it does not respond."); }
             return;
         }
+        stopWhenTurnStarts = false;
+        final org.codexide.codex.CodexHarnessClient stoppingClient = session.client();
         // Stopping the turn on purpose must not launch the next queued message.
         pauseQueue("turn interrupted");
-        session.execute(new Runnable() {
+        session.executeControl(new Runnable() {
             @Override
             public void run() {
                 try {
-                    session.client().turns().interrupt(targetThread, targetTurn);
+                    stoppingClient.turns().interrupt(targetThread, targetTurn);
                 } catch (final Exception ex) {
                     LOGGER.log(Level.WARNING, "Unable to interrupt the turn", ex);
-                    postInfo("✖ Unable to interrupt: " + ex);
+                    postInfo("✖ Stop was not confirmed. Use Reconnect to recover the connection; the task may be incomplete.");
                 }
             }
         });
@@ -2801,7 +3047,9 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
      * turn state through {@link TurnStateListener} (e.g. to enable their interrupt control).
      */
     void setTurnInProgressOnUi(final boolean inProgress) {
+        if (inProgress && (!session.isConnected() || !threadReady)) { return; }
         turnInProgress = inProgress;
+        if (!inProgress) { stopWhenTurnStarts = false; }
         if (inProgress) {
             // Both diff sources restart with the turn; the tab keeps showing the previous
             // turn's diff until the new turn reports changes.
@@ -3181,13 +3429,19 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     // ------------------------------------------------------------------
 
     void handleItemStarted(final ThreadItem item) {
-        if (item == null || item.id() == null) {
+        if (item == null || item.id() == null || bubblesById.containsKey(item.id())) {
             return;
         }
-        if (item.isType("userMessage") && pendingUserBubble != null) {
-            bubblesById.put(item.id(), pendingUserBubble);
-            pendingUserBubble = null;
-            return;
+        if (item.isType("userMessage")) {
+            receivedUserItems.put(item.id(), item);
+            for (final SubmissionCard card : submissions) {
+                if (card.itemId == null && card.submission.matches(item) && !bubblesById.containsKey(item.id())) {
+                    card.itemId = item.id(); card.submission.accepted(); card.refresh();
+                    bubblesById.put(item.id(), card.bubble);
+                    pendingUserBubble = null;
+                    updateConnectionUi(); return;
+                }
+            }
         }
         if (item.isType("reasoning")) {
             reasoningItemIds.add(item.id());
@@ -3208,9 +3462,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         if (item == null || item.id() == null) {
             return;
         }
-        if (item.isType("fileChange")) {
-            recordFileChangeDiff(item);
-        }
+        if (item.isType("fileChange")) { recordFileChangeDiff(item); }
+        if (item.isType("userMessage") && !bubblesById.containsKey(item.id())) { handleItemStarted(item); }
 
         ChatBubble bubble = bubblesById.get(item.id());
         if (bubble == null) {

@@ -65,3 +65,27 @@ Fork nepřidává nové SAP nástroje ani podporu editace všech ADT objektů.
 Prošlo sestavení a automatické testy jádra a SWT komponent na Linuxu. Ještě je potřeba na skutečném
 Macu/Windows potvrdit spuštění z Docku, restart Eclipse s více konverzacemi, umístění v perspektivě
 ABAP a spojení s reálným CLI/SAP MCP. Vzhled je první úprava SWT rozhraní, nikoli úplný redesign.
+
+
+## Beta 1.4.2: zotavení po chybě
+
+Nový ZIP nainstaluj stejným postupem přes **Help → Install New Software → Add → Archive**.
+Jde o aktualizaci stávajícího pluginu. Po instalaci Eclipse restartuj.
+
+- Nad vstupem je stav spojení a tlačítko **Reconnect**. Při pádu Codexu se zastaví indikátor práce
+  a pozastaví fronta; rozepsaný text zůstane editovatelný.
+- Reconnect spustí nový app-server a obnoví otevřené konverzace. Předchozí úkol znovu neposílá.
+  Přerušený úkol může být částečně provedený; obnova spojení jeho změny nevrací zpět.
+- Pod odeslanou zprávou je stav doručení. **Accepted by Codex** znamená přijetí zprávy,
+  nikoli dokončení práce. **Delivery unknown** může znamenat přijetí bez doručeného potvrzení.
+- U nejasného výsledku nejdřív použij **Check history**. Shoda nového záznamu potvrdí přijetí;
+  nenalezení zprávy samo o sobě nedokazuje, že nebyla přijata. **Edit as draft** před obnovou
+  provede dostupnou kontrolu a při přetrvávající nejistotě vyžádá rozhodnutí. Obnova draftu
+  uchová přílohy a původní kontext; odeslání vyžaduje další stisk **Send**.
+- **Stop** běží samostatně od běžných požadavků. Pokud app-server nepotvrdí zastavení,
+  použij Reconnect. Před potvrzením zahájení se Stop provede po obdržení ID úkolu.
+- Po výpadku zůstává fronta pozastavená až do **Resume**. Výstupy přerušeného úkolu zkontroluj.
+
+Tato verze řeší zotavení. Rozšířený ADT kontext, MCP formuláře a diagnostika jsou plánované
+samostatně. Plan chrání lokální soubory sandboxem; oprávnění k SAP MCP je třeba nastavovat
+samostatně. Přímou práci se SAPem a úplný restart Eclipse ověř v testovacím workspace.

@@ -1,5 +1,17 @@
 # Community fork changes
 
+## 1.4.2 development — 2026-11-28
+
+- Detect transport crashes even between RPC calls; show connection state and Reconnect.
+- Release RPC callers, close EOF streams and dismiss old approvals on reconnect.
+- Give Stop and lifecycle operations independent serial lanes with operation-specific deadlines.
+- Preserve sent messages, attachments and IDE context with accepted/failed/unknown delivery states.
+- Reconcile positive history evidence and restore drafts explicitly, never replay user tasks.
+- Reload open threads; keep the message queue paused after interruption.
+- Ignore stale queued work and UI notifications from previous processes.
+- Add fake-server fault injection, native approval/delivery UI tests and macOS/Windows CI smoke jobs.
+- Clarify the separate permission boundary of external MCP tools in Plan mode.
+
 ## 1.4.1 development — 2026-11-28
 
 - Add PDE/Tycho metadata, feature/update-site packaging and CI to the published source snapshot.

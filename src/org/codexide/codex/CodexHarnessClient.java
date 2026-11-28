@@ -296,6 +296,8 @@ public final class CodexHarnessClient implements AutoCloseable {
 
     @Override
     public void close() {
+        peer.onTransportClosed();
+        if (process != null) { process.destroy(); }
         peer.close();
         if (stderrThread != null) {
             stderrThread.interrupt();

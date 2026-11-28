@@ -150,6 +150,10 @@ public final class CodexPlugin extends AbstractUIPlugin {
         Exception immediate = null;
         boolean invokeNow = false;
         synchronized (connectLock) {
+            if (connectState == ConnectState.CONNECTED && !target.isConnected()) {
+                connectState = ConnectState.FAILED;
+                sessionListenersAttached = false;
+            }
             switch (connectState) {
             case CONNECTED:
                 invokeNow = true;
