@@ -1,4 +1,4 @@
-# CodexIDE Community Fork — instalace a provoz (1.4.5 kandidát)
+# CodexIDE Community Fork — instalace a provoz (1.4.6 kandidát)
 
 Fork vychází z openconcerto/CodexIDE. Používá původní Java/SWT rozhraní a stejný Codex app-server.
 Nepřidává další AI server ani nemění přihlášení k Codex CLI.
@@ -19,7 +19,7 @@ Zdrojový kód byl vrácen na 1.4.3; navazující malé iterace 1.4.4 a 1.4.5 vy
 Samotné **Check for Updates** nainstalovanou 1.5.x automaticky nesníží na 1.4.3.
 Ponechte zapnutý příslušný update kanál; stažené verze se z něj již nenabízejí.
 
-## Kandidát 1.4.5: lokální přílohy a přehlednější konverzace
+## Vzhled a lokální přílohy od 1.4.5
 
 Verzi 1.4.4 se sponkou uživatel úspěšně ověřil, včetně rozpoznání obrázku modelem;
 později potvrdil také CSV a PDF. V 1.4.5 zůstává předání lokálních cest stejné (`localImage`).
@@ -35,6 +35,26 @@ nad vstupem. Přijaté zprávy nemají zbytečná neaktivní tlačítka; zotaven
 Před publikací nainstalujte ZIP přes **Install New Software → Add → Archive**, restartujte
 Eclipse a ověřte otevření nové i starší konverzace, odpověď s přílohami a rozbalení detailů.
 Vydání 1.4.5 nemění dokování, vznik konverzací, nastavení MCP ani formát odesílaných příloh.
+
+## CLI Configuration (nové v kandidátovi 1.4.6)
+
+1. Otevřete **Preferences → Codex → CLI Configuration** (macOS: Eclipse → Settings).
+2. Nad editorem je skutečná cesta k uživatelskému `config.toml` a klikací odkaz na
+   [referenci parametrů](https://developers.openai.com/codex/config-reference/).
+   Cesta respektuje `CODEX_HOME`; výchozí je `~/.codex/config.toml`.
+3. Upravte text přímo. **Check TOML syntax** ověří TOML 1.0 a ukáže řádek/sloupec první chyby.
+   Nekontroluje podporu voleb vaší verzí CLI, existenci modelu ani spojení MCP.
+4. **Save** nebo **Apply and Close** uloží soubor; existující obsah se zálohuje do
+   `config.toml.codexide.bak`. Komentáře, neznámé klíče a pořadí zůstávají zachované.
+   Chybná syntaxe a souběžná změna souboru zabrání přepsání, rozepsaný text zůstane v editoru.
+5. **Reload from disk** načte změny z jiného editoru. Zahození neuložených úprav vyžaduje potvrzení.
+6. Až bude vhodná chvíle, použijte **Connection and Appearance → Save and reconnect** pro
+   načtení startovní konfigurace. Samotné uložení Codex nerestartuje a nepřeruší běžící úkol.
+
+Stránka funguje i bez připojeného Codexu, včetně opravy neplatného TOML blokujícího start CLI.
+Obsah se neposílá modelu. Nastavení je společné s dalšími klienty používajícími stejný Codex home;
+projektové nastavení a volby konkrétní konverzace mohou uživatelské výchozí hodnoty přepsat.
+Připojení k MCP dál spravuje Codex; editor je stejný pro SAP/ABAP, PHP s Dockerem i jiné použití.
 
 ## Aktuální stav
 
@@ -62,7 +82,7 @@ Další verze se nabídnou přes **Help → Check for Updates**. Automatické ko
 lze nastavit v **Install/Update → Automatic Updates**. Adresu je možné přidat i po instalaci ze ZIPu.
 
 Beta kanál obsahuje veřejně vydané beta i stabilní verze. Adresy `/updates/stable/` a
-`/updates/latest/` poskytují pouze stabilní vydání. Vydání `v1.4.5` publikujte po ověření
+`/updates/latest/` poskytují pouze stabilní vydání. Vydání `v1.4.6` publikujte po ověření
 bez příznaku pre-release; po úspěšném nasazení se stejný balíček objeví v obou kanálech. Postup popisuje [PUBLISHING.md](PUBLISHING.md).
 
 ## Instalace ZIP
@@ -73,7 +93,7 @@ Případně lze použít artefakt sestavení:
 1. Na [GitHub Actions](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    otevřete úspěšný běh větve **main** a stáhněte artefakt **CodexIDE-update-site**.
    Stažení může vyžadovat přihlášení ke GitHubu. Rozbalte vnější ZIP: uvnitř je instalační
-   `codexide-update-site-1.4.5-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
+   `codexide-update-site-1.4.6-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
 2. Eclipse → **Help → Install New Software… → Add… → Archive…** a vyberte ZIP update site.
 3. Zvolte **CodexIDE Community Fork**, potvrďte instalaci a restartujte Eclipse.
 4. Pokud již nainstalovaný upstream blokuje aktualizaci, odinstalujte pouze CodexIDE v

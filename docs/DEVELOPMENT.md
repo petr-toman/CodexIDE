@@ -13,7 +13,7 @@ bash scripts/test.sh
 xvfb-run -a bash scripts/test.sh --ui
 ```
 
-Output: `repository/target/codexide-update-site-1.4.5-SNAPSHOT.zip` (Eclipse p2 archive).
+Output: `repository/target/codexide-update-site-1.4.6-SNAPSHOT.zip` (Eclipse p2 archive).
 CI builds and tests on Linux (including native SWT), plus core/process smoke tests on macOS and Windows. Linux attaches this ZIP. No API/SAP credentials are required for tests.
 For PDE, import the root as an Existing Project into Workspace and run an Eclipse Application
 against a separate test workspace. Manifest, plugin.xml, .project and .classpath are included.
@@ -102,3 +102,20 @@ The maintainer reported real-model image/CSV/PDF success in 1.4.4; verify 1.4.5 
 bounded previews, full command descriptions, visible failed summaries, scroll-follow and
 light/dark palette ownership. `RecoveryUiTests` keeps uncertain-delivery controls available
 while accepted rows hide disabled actions. No production dock/view lifecycle files changed.
+
+## Raw CLI configuration regression (1.4.6 candidate)
+
+`ConfigFileTests` runs on every platform with a real bundled TomlJ parser and temporary homes.
+It covers default/custom/relative CODEX_HOME resolution, comments and unknown keys, valid HTTP
+and stdio/Docker MCP syntax, malformed/duplicate TOML, exact save/backup bytes, external edits
+and deletes, UTF-8 BOM, malformed UTF-8, POSIX permissions and symlink targets where supported.
+
+`CliConfigurationUiTests` constructs the real page with no CodexPlugin/session/account. It
+checks the reference link, syntax errors and positions, Apply/save/backup, reload, conflicting
+external changes, retained drafts, missing-file creation and a generic Docker MCP config.
+An unchanged legacy form must close without attempting RPC writes. Native SWT runs on Linux.
+
+The library in `lib/` is checksum-pinned, included on Bundle-ClassPath/PDE/test classpaths, and
+packaged inside the plugin alongside both licenses. No downloads or Python are needed at runtime.
+Syntax checking uses TOML 1.0 only; Codex schema/model/MCP validation is intentionally separate.
+The page does not change conversation routing, MCP ownership, view lifecycle or reconnect policy.

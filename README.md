@@ -1,7 +1,7 @@
 <h1 align="center">CODEXIDE</h1>
 
-> **User-tested baseline: 1.4.4. Current candidate on main: 1.4.5.**
-> Versions 1.5.0 and 1.5.1 are withdrawn. 1.4.5 adds local-file wording and restrained conversation styling; check it in Eclipse before publication.
+> **User-tested baseline: 1.4.5. Current candidate on main: 1.4.6.**
+> Versions 1.5.0 and 1.5.1 are withdrawn. 1.4.6 adds a raw CLI configuration editor and local TOML syntax checking; check it in Eclipse before publication.
 > The 1.5.x UI changes have been reverted from `main` after user testing. The beta/stable/latest
 > channels exclude those versions. If already installed, use Eclipse **Installation Details →
 > Installation History → Revert** to return to a configuration with 1.4.3; Check for Updates
@@ -218,7 +218,7 @@ or retrieve a build artifact:
 1. Open [Build and regression tests](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    and select a successful run for **main**. Download **CodexIDE-update-site** under Artifacts
    (GitHub sign-in may be required).
-2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.5-SNAPSHOT.zip`.
+2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.6-SNAPSHOT.zip`.
    If you already have a standalone update-site ZIP, use it directly.
 3. In Eclipse select **Help → Install New Software… → Add… → Archive…** and choose the
    **inner update-site ZIP**. Select **CodexIDE Community Fork**, complete installation and restart.
@@ -249,7 +249,7 @@ Manual Archive installation remains available as an alternative.
   original IDE context without overwriting an existing draft; sending is a separate action.
 - **Logs** toggles bounded, sanitized command-output previews. Errors and approvals stay visible.
 
-### Local attachments and conversation appearance (1.4.5 candidate)
+### Local attachments and conversation appearance (since 1.4.5)
 
 - The paperclip selects **local files**; All files is the default filter. Add several files before
   sending. Hover the attachment count to inspect their paths; double-click it to clear them.
@@ -265,6 +265,27 @@ Manual Archive installation remains available as an alternative.
   submissions retain the existing recovery actions.
 - This iteration does not change view docking, new-conversation creation, MCP configuration,
   permissions, submission encoding or retry behavior.
+
+### Direct CLI configuration (1.4.6 candidate)
+
+Open **Preferences → Codex → CLI Configuration** to edit the real user-level `config.toml`.
+The page works without starting or connecting Codex, including when a broken config prevents
+startup. The displayed path respects `CODEX_HOME`; otherwise it uses `~/.codex/config.toml`.
+The link above the editor opens the official [parameter reference](https://developers.openai.com/codex/config-reference/).
+
+- **Check TOML syntax** runs the bundled TomlJ parser locally and points to the first error's
+  line/column. It checks TOML 1.0 syntax and duplicate keys, not Codex option support, model
+  availability, authentication or MCP connectivity. No file content is sent to a model.
+- **Save** or **Apply and Close** writes the edited UTF-8 text directly. Comments, unknown keys
+  and ordering are preserved. Existing content is backed up to `config.toml.codexide.bak`;
+  external file changes are detected before replacement. Invalid syntax is not saved.
+- **Reload from disk** reads changes made by another editor/client. Unsaved edits require an
+  explicit discard confirmation. Failed saves keep the draft in the editor.
+- Saving does not restart Codex or interrupt a task. Use **Connection and Appearance → Save and
+  reconnect** when ready to apply startup changes. Project config and per-conversation choices
+  can override this shared user file.
+- This is language-independent: SAP ADT MCP, PHP/Docker tools and other CLI options use the same
+  editor. Codex remains responsible for MCP connections. There is no new MCP server or dashboard.
 
 ### Validation and current limits
 

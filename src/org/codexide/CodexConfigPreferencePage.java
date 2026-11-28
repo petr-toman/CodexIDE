@@ -47,6 +47,7 @@ public final class CodexConfigPreferencePage extends PreferencePage implements I
     private Combo modelCombo;
     private Text instructionsText;
     private boolean connected;
+    private String loadedValues;
     /** Wire values behind the effort combo items; rebuilt from the model catalog per model. */
     private String[] effortValues = new String[0];
 
@@ -188,6 +189,7 @@ public final class CodexConfigPreferencePage extends PreferencePage implements I
                             selectCombo(approvalCombo, APPROVAL_VALUES, approvalPolicy, DEFAULT_APPROVAL_INDEX);
                             updateEffortCombo(reasoningEffort.isEmpty() ? null : reasoningEffort);
                             instructionsText.setText(instructions);
+                            loadedValues = formValues();
                         }
                     });
                 } catch (final Exception ex) {
@@ -283,6 +285,11 @@ public final class CodexConfigPreferencePage extends PreferencePage implements I
         return -1;
     }
 
+    private String formValues() {
+        return modelCombo.getText() + '\0' + sandboxCombo.getSelectionIndex() + '\0'
+                + approvalCombo.getSelectionIndex() + '\0' + selectedEffortValue() + '\0' + instructionsText.getText();
+    }
+
     /**
      * Writes the edited values back to the app-server when the user presses
      * "Apply and Close". The writes run on the session worker; this UI-thread
@@ -291,8 +298,9 @@ public final class CodexConfigPreferencePage extends PreferencePage implements I
      */
     @Override
     public boolean performOk() {
-        if (!connected) {
-            // Never connected: nothing was loaded, so there is nothing to save.
+        if (!connected || loadedValues == null || loadedValues.equals(formValues())) {
+            // Do not rewrite unchanged fields: the raw CLI editor or another client may have
+            // edited config.toml while this preferences dialog was open.
             return true;
         }
         final String model = modelCombo.getText().trim();
@@ -352,6 +360,7 @@ public final class CodexConfigPreferencePage extends PreferencePage implements I
         if (sandboxIndex >= 0) { local.setValue(ConversationPreferences.MODE, sandboxIndex); }
         if (approvalIndex >= 0) { local.setValue(ConversationPreferences.APPROVAL, APPROVAL_VALUES[approvalIndex]); }
         CodexPlugin.flushPreferences();
+        loadedValues = formValues();
         return true;
     }
 

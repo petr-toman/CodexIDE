@@ -16,6 +16,7 @@
   <extension point="org.eclipse.ui.preferencePages">
     <page id="org.codexide.preferences" name="Codex" class="org.codexide.AccountPreferencePage"/>
     <page id="org.codexide.connection" name="Connection and Appearance" category="org.codexide.preferences" class="org.codexide.ConnectionPreferencePage"/>
+    <page id="org.codexide.cliConfiguration" name="CLI Configuration" category="org.codexide.preferences" class="org.codexide.CliConfigurationPreferencePage"/>
     <page id="org.codexide.configuration" name="New Conversation Configuration" category="org.codexide.preferences" class="org.codexide.CodexConfigPreferencePage"/>
     <page id="org.codexide.prompts" name="Custom Prompts" category="org.codexide.preferences" class="org.codexide.CustomPromptsPreferencePage"/>
     <page id="org.codexide.skills" name="Skills" category="org.codexide.preferences" class="org.codexide.SkillsPreferencePage"/>

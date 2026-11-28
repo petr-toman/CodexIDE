@@ -1,6 +1,15 @@
 # Community fork changes
 
-## 1.4.5 candidate — 2026-11-28
+## 1.4.6 candidate — 2026-11-28
+
+- Add Preferences → Codex → CLI Configuration: edit the actual user config.toml with its path and the official parameter-reference link. Works offline and respects CODEX_HOME.
+- Bundle TomlJ 2.2.0 with its licenses for local TOML 1.0 syntax/duplicate checks and error positions. Do not enforce Codex schemas or send config content to a model.
+- Preserve raw UTF-8 text, comments, unknown keys, BOM and symlink targets; back up existing bytes, detect external changes, and replace files atomically where supported. Invalid syntax is not saved.
+- Keep disk/parsing work off SWT; use standard progress handling for Apply and Close. Saving never reconnects or interrupts Codex automatically.
+- Prevent an unchanged legacy configuration form from writing stale values over edits made in the raw editor.
+- Add real-parser/file tests on all CI platforms and native offline preference tests on Linux, alongside the existing conversation/attachment/recovery suite. Verify this candidate in Eclipse before publication.
+
+## 1.4.5 — 2026-11-28
 
 - Call attachments local files throughout the chooser, composer and queue. Default the chooser to All files; preserve existing local paths, multi-file snapshots, clipboard images, drafts and request encoding.
 - Distinguish user messages, Codex answers and technical events with restrained theme-derived colors and spacing; keep the existing Markdown renderer.

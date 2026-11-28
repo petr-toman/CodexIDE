@@ -1,6 +1,6 @@
 # Další iterace CodexIDE
 
-## Aktuální iterace: 1.4.5
+## Aktuální iterace: 1.4.6
 
 Verze 1.5.0 a 1.5.1 byly vráceny a zůstávají stažené. Na ověřenou 1.4.3 navázala 1.4.4
 pouze se sponkou; uživatel potvrdil funkční konverzaci i skutečné rozpoznání obrázku.
@@ -10,6 +10,10 @@ Dohodnutá 1.4.5 spojuje pouze obecné označení lokálních příloh a decentn
 odlišení otázek/odpovědí, sbalitelné technické detaily, zvýrazněné chyby a jeden stavový ukazatel.
 Formát příloh a životní cyklus oken zůstávají zachované. Před publikací ověřit novou i existující
 konverzaci v uživatelově Eclipse.
+
+Na uživatelsky vyzkoušenou 1.4.5 navazuje 1.4.6: obecný editor skutečného CLI `config.toml`,
+odkaz na parametry a lokální kontrola syntaxe. Připojení a spouštění MCP dál zajišťuje Codex.
+Slučování technických událostí do jedné karty zůstává na přání uživatele odložené.
 
 Níže uvedené větší integrace jsou návrhy pro pozdější samostatné iterace.
 
@@ -57,8 +61,8 @@ Verze 1.4.4 zachovala původní předávání přes `localImage`. Po reálném o
 uživatel požaduje jen změnu označení na lokální přílohy, bez nového upload protokolu či drag-and-drop.
 Podpora konkrétního formátu závisí i na CLI/modelu; automatické testy ověřují přesné odeslané cesty.
 
-## Konfigurace Codex CLI (další samostatná iterace)
+## Konfigurace Codex CLI
 
-Rozšířit existující čtení/zápis konfigurace o účinné hodnoty a jejich původ, uživatelský/projektový
-rozsah, základní volby a nastavení MCP. Nejprve přehled a diagnostika, později editace skutečného
-`config.toml` se zachováním ostatních voleb; načítání/ukládání nesmí blokovat UI.
+Kandidát 1.4.6 přidává přímou editaci uživatelského TOML, referenci parametrů a kontrolu syntaxe,
+se zachováním ostatních voleb. Další kroky mohou přidat přehled účinných hodnot/jejich původu,
+projektovou konfiguraci a diagnostiku MCP. Nezavádět druhého vlastníka MCP připojení v pluginu.

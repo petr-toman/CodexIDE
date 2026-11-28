@@ -2,11 +2,13 @@ Manifest-Version: 1.0
 Bundle-ManifestVersion: 2
 Bundle-Name: CodexIDE Community Fork
 Bundle-SymbolicName: org.codexide;singleton:=true
-Bundle-Version: 1.4.5.qualifier
+Bundle-Version: 1.4.6.qualifier
 Bundle-Vendor: ILM Informatique / Petr Toman community fork
 Bundle-Activator: org.codexide.CodexPlugin
 Bundle-RequiredExecutionEnvironment: JavaSE-21
 Bundle-ActivationPolicy: lazy
+Bundle-ClassPath: .,
+ lib/tomlj-2.2.0.jar
 Require-Bundle: org.eclipse.core.runtime,
  org.eclipse.core.resources,
  org.eclipse.core.filesystem,
