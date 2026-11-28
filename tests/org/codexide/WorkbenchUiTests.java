@@ -80,6 +80,7 @@ public final class WorkbenchUiTests implements IApplication {
                             final String id = rpc.optJSONObject("params").optString("threadId", "existing-test");
                             result.put("thread", thread(id));
                         }
+                        if ("config/read".equals(method)) { result.put("config", new JSONObject("{\"model\":\"workbench-model\",\"model_reasoning_effort\":\"medium\"}")); }
                         final JSONObject response = new JSONObject(); response.put("id", rpc.opt("id")); response.put("result", result);
                         synchronized (toClient) {
                             toClient.write((response.toString() + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8)); toClient.flush();

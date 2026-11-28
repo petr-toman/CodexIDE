@@ -1,6 +1,16 @@
 # Community fork changes
 
-## 1.4.7 candidate — 2026-11-28
+## 1.4.8 candidate — 2026-11-28
+
+- Explain Chat / Code / Agent (Full Access) / Plan with a theme-aware empty-conversation panel, mode-specific input placeholder, persistent short hint and detailed tooltips. Switching mode preserves drafts and no longer adds Plan status strips to history.
+- Rename Full Access to Agent (Full Access), preserving saved mode indices, sandbox and approval policies. Explain that local read-only permissions do not enforce read-only access through external MCP tools.
+- Replace Default model with Use CLI configuration. Resolve model/effort through app-server config/read for the conversation's working directory, retaining project/profile/CLI layering. A recommended catalog model is used only if effective config does not specify a model.
+- Explicit conversation model/effort choices override CLI defaults. Re-resolve settings before each new turn and send the resolved model in both turn/start and collaborationMode, so returning to CLI configuration resets a sticky earlier thread override. Steering a running task leaves its settings unchanged.
+- Show the resolved model and CLI/explicit origin in the selector/tooltip. Persist inheritance rather than a resolved snapshot; config-read errors prevent an unintended turn and retain the message for recovery. Configuration reads do not modify TOML or create a second MCP owner.
+- Add cross-platform precedence tests and native composer/request tests for all modes, drafts, restored selection, changed config, Plan/steer parity and failed-read recovery. Retain the real-workbench docking regression from user-verified 1.4.7.
+- User confirmed that 1.4.7 fixes opening new conversations. 1.4.8 still requires manual Eclipse acceptance before release publication.
+
+## 1.4.7 — 2026-11-28
 
 - Fix new conversations being created but remaining invisible when the last Codex tab was closed or a hidden Codex stack was restored. Revive the target stack and its ancestors in the active perspective, then ask the workbench to show/activate the moved part. Preserve the existing dock position.
 - Replace the oversized 32px main-toolbar icon with a 16px vector new-conversation icon. The toolbar and menu still call the same command; icon size was separate from the docking bug and already existed in 1.4.3.

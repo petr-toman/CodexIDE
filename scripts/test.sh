@@ -26,10 +26,12 @@ java @target/regression-java.args org.codexide.RegressionTests
 java @target/regression-java.args org.codexide.codex.ExecutableTests
 java @target/regression-java.args org.codexide.RecoveryTests
 java @target/regression-java.args org.codexide.ConfigFileTests
+java @target/regression-java.args org.codexide.CliModelSettingsTests
 if [[ "${1:-}" == "--ui" ]]; then
   java @target/regression-java.args org.codexide.ChatUiTests
   java @target/regression-java.args org.codexide.RecoveryUiTests
   java @target/regression-java.args org.codexide.AttachmentRequestUiTests
   java @target/regression-java.args org.codexide.CliConfigurationUiTests
+  java @target/regression-java.args org.codexide.ModeModelUiTests
   python3 scripts/test-workbench.py
 fi

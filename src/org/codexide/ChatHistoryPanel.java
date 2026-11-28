@@ -16,6 +16,7 @@ import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
+import org.eclipse.swt.widgets.Label;
 
 /**
  * Scrollable conversation history: a vertical stack of {@link ChatBubble} entries inside a
@@ -57,6 +58,42 @@ final class ChatHistoryPanel extends Composite {
     private boolean reflowScheduled;
     private boolean showCommandOutput;
     private boolean followOutput = true;
+    private Composite welcome;
+    private Label welcomeTitle;
+    private Label welcomeDescription;
+
+    void setModeHelp(final String title, final String description) {
+        if (welcome == null) {
+            welcome = new Composite(content, SWT.NONE);
+            welcome.setBackground(defaultBackground);
+            welcome.setBackgroundMode(SWT.INHERIT_FORCE);
+            final GridLayout layout = new GridLayout(1, false);
+            layout.marginWidth = 20; layout.marginHeight = 48; layout.verticalSpacing = 20;
+            welcome.setLayout(layout);
+            welcome.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, true));
+            welcomeTitle = new Label(welcome, SWT.WRAP | SWT.CENTER);
+            welcomeTitle.setFont(fonts.header(2));
+            welcomeTitle.setForeground(accentForeground);
+            welcomeTitle.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+            welcomeDescription = new Label(welcome, SWT.WRAP | SWT.CENTER);
+            welcomeDescription.setForeground(defaultForeground);
+            welcomeDescription.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+            final Label boundary = new Label(welcome, SWT.WRAP | SWT.CENTER);
+            boundary.setText(ChatModeHelp.BOUNDARY);
+            boundary.setForeground(infoForeground);
+            boundary.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        }
+        welcomeTitle.setText(title);
+        welcomeDescription.setText(description);
+        reflow(false);
+    }
+
+    private void updateWelcome() {
+        if (welcome == null || welcome.isDisposed()) { return; }
+        final boolean empty = java.util.Arrays.stream(content.getChildren()).allMatch(c -> c == welcome);
+        welcome.setVisible(empty);
+        ((GridData) welcome.getLayoutData()).exclude = !empty;
+    }
 
     /**
      * @param defaultBackground page background behind agent messages (white in a light theme)
@@ -128,6 +165,7 @@ final class ChatHistoryPanel extends Composite {
     ChatBubble addBubble(final ChatBubble.Kind kind, final String initialText, boolean reflow) {
         final ChatBubble bubble = new ChatBubble(content, this, fonts, kind, initialText);
         bubble.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        updateWelcome();
         if (reflow)
             reflow(true);
         return bubble;
@@ -139,6 +177,7 @@ final class ChatHistoryPanel extends Composite {
      */
     Composite addComposite(final Composite child, final boolean reflow) {
         child.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        updateWelcome();
         if (reflow) {
             reflow(true);
         }
@@ -205,6 +244,7 @@ final class ChatHistoryPanel extends Composite {
      * scrolls to the bottom. This full layout also absorbs any pending coalesced reflow.
      */
     void reflow(final boolean scrollToBottom) {
+        updateWelcome();
         final boolean scroll = scrollToBottom || pendingReflowScroll;
         reflowScheduled = false;
         pendingReflowFull = false;

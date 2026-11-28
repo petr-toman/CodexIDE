@@ -1,8 +1,8 @@
 <h1 align="center">CODEXIDE</h1>
 
-> **User-tested baseline: 1.4.5. Current candidate on main: 1.4.7.**
+> **User-tested baseline: 1.4.7. Current candidate on main: 1.4.8.**
 > Versions 1.5.0 and 1.5.1 are withdrawn; do not publish the rejected 1.4.6 candidate.
-> 1.4.7 retains the CLI configuration editor and fixes invisible new conversation tabs in hidden/restored docks. Verify it in Eclipse before publication.
+> 1.4.7 docking was verified by the maintainer. 1.4.8 adds mode help and explicit CLI model inheritance; verify this new candidate in Eclipse before publication.
 > The 1.5.x UI changes have been reverted from `main` after user testing. The beta/stable/latest
 > channels exclude those versions. If already installed, use Eclipse **Installation Details →
 > Installation History → Revert** to return to a configuration with 1.4.3; Check for Updates
@@ -219,7 +219,7 @@ or retrieve a build artifact:
 1. Open [Build and regression tests](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    and select a successful run for **main**. Download **CodexIDE-update-site** under Artifacts
    (GitHub sign-in may be required).
-2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.7-SNAPSHOT.zip`.
+2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.8-SNAPSHOT.zip`.
    If you already have a standalone update-site ZIP, use it directly.
 3. In Eclipse select **Help → Install New Software… → Add… → Archive…** and choose the
    **inner update-site ZIP**. Select **CodexIDE Community Fork**, complete installation and restart.
@@ -267,7 +267,7 @@ Manual Archive installation remains available as an alternative.
 - This iteration does not change view docking, new-conversation creation, MCP configuration,
   permissions, submission encoding or retry behavior.
 
-### Direct CLI configuration (included in 1.4.7 candidate)
+### Direct CLI configuration (included in 1.4.8 candidate)
 
 Open **Preferences → Codex → CLI Configuration** to edit the real user-level `config.toml`.
 The page works without starting or connecting Codex, including when a broken config prevents
@@ -376,3 +376,26 @@ limitations under the License.
 ---
 
 <p align="center"><sub>Made in France with Love.</sub></p>
+
+### Conversation modes and model source (1.4.8 candidate)
+
+| Mode | Local behavior |
+| --- | --- |
+| Chat | Questions and exploration; read-only local sandbox. |
+| Code | Agentic edits, commands and tests within the workspace sandbox. |
+| Agent (Full Access) | Agentic work without the local Codex sandbox, including outside the project; OS permissions still apply. |
+| Plan | Exploration and an implementation plan; local read-only sandbox and instructions against state-changing tools. |
+
+Ask/Auto controls approval separately. MCP has its own permissions; local read-only does not
+guarantee read-only SAP or other external operations. Mode selection updates the empty-state
+help, input placeholder and short hint, preserves drafts and applies to the next new task.
+
+**Use CLI configuration** resolves the effective model/effort through Codex's `config/read`
+using the conversation cwd, including trusted project configuration and profiles. Explicit
+model/effort selections override those defaults for this conversation; the selector shows
+`CLI: <model>` when inheriting and explains the source in its tooltip. Saved conversations
+retain inheritance, rather than converting the resolved CLI model into a permanent override.
+Settings are re-read before each new task, including after switching back from an explicit model.
+Steering an active turn keeps that turn's model and permissions. A failed config lookup leaves
+an unsent message available for recovery instead of silently using an older model. Saving
+TOML does not itself restart Codex; other process-level settings may still require reconnect.

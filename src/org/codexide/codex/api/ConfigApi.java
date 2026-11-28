@@ -18,6 +18,14 @@ public final class ConfigApi {
         return peer.call("config/read", new JSONObject());
     }
 
+    /** Resolve project configuration using the same working directory as the conversation. */
+    public JSONObject read(final String cwd) {
+        final JSONObject params = new JSONObject();
+        params.putOpt("cwd", cwd);
+        params.put("includeLayers", false);
+        return peer.call("config/read", params);
+    }
+
     public JSONObject valueWrite(final String keyPath, final Object value) {
         return valueWrite(keyPath, value, "replace");
     }

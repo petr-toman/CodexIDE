@@ -98,7 +98,7 @@ import org.eclipse.swt.widgets.ToolTip;
  *
  * <p>
  * The bar under the input field exposes, from left to right: a mode selector ("Ask" = read-only
- * sandbox, "Code" = workspace write, "Full Access" = no sandbox, "Plan" = plan mode), an
+ * sandbox, "Code" = workspace write, "Agent (Full Access)" = no sandbox, "Plan" = plan mode), an
  * approval-policy selector, a combined model + reasoning-effort selector (each model is a submenu
  * listing the efforts), the account quota percentage with a context-window fill ring whose tooltip
  * carries the conversation's token usage (both hidden until known), a paperclip attachment button
@@ -174,7 +174,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private static final Logger LOGGER = Logger.getLogger(CodexChatComposite.class.getName());
 
     /** Mode selector entries; indexes match the {@code MODE_*} constants. */
-    private static final String[] MODE_LABELS = { "Chat", "Code", "Full Access", "Plan" };
+    private static final String[] MODE_LABELS = ChatModeHelp.LABELS;
     private static final int MODE_CHAT = 0;
     private static final int MODE_CODE = 1;
     private static final int MODE_FULL_ACCESS = 2;
@@ -193,11 +193,11 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private static final DateTimeFormatter RESET_FORMAT = DateTimeFormatter
             .ofPattern("MMMM d, uuuu 'at' h:mm a", Locale.ENGLISH);
 
-    private static final String DEFAULT_MODEL_LABEL = "Default model";
-    private static final String DEFAULT_EFFORT_LABEL = "Default effort";
+    private static final String DEFAULT_MODEL_LABEL = "Use CLI configuration";
+    private static final String DEFAULT_EFFORT_LABEL = "Use CLI effort";
 
     /** Pixels the input field and the bar under it need to stay usable once the queue shows up. */
-    private static final int MIN_COMPOSER_HEIGHT = 96;
+    private static final int MIN_COMPOSER_HEIGHT = 120;
 
     /** Pixels of conversation kept visible when the composer pane is grown for the queue. */
     private static final int MIN_HISTORY_HEIGHT = 120;
@@ -347,13 +347,14 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             });
         }
     };
-    /** UI-thread only: model id / effort chosen in the selector; null means server default. */
+    /** UI-thread only: explicit choices; null means resolve from effective CLI configuration. */
     private String selectedModelId;
     private ReasoningEffort selectedEffort;
-    /**
-     * UI-thread only: the user explicitly picked a model (don't override with the server default).
-     */
-    private boolean modelChosen;
+    /** Latest resolved settings for display; never persisted as an explicit choice. */
+    private CliModelSettings resolvedModelSettings;
+    private int modelSettingsGeneration;
+    private boolean modelSettingsFailed;
+    private Label modeHint;
     private boolean skillsLoaded;
     private boolean appsLoaded;
 
@@ -564,6 +565,10 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             }
         });
 
+        modeHint = new Label(inputArea, SWT.WRAP);
+        modeHint.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        modeHint.setForeground(display.getSystemColor(SWT.COLOR_WIDGET_FOREGROUND));
+
         input = new Text(inputArea, SWT.MULTI | SWT.WRAP | SWT.V_SCROLL | SWT.BORDER);
         input.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         input.setEnabled(false);
@@ -653,8 +658,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         selectorBar.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, true, false));
 
         modeItem = new ToolItem(selectorBar, SWT.DROP_DOWN);
-        modeItem.setToolTipText(
-                "Ask: read-only : Code: workspace write : Full Access: writes anywhere, network : Plan mode:  the agent explores the code and proposes a plan without modifying anything");
+        modeItem.setToolTipText(ChatModeHelp.DESCRIPTIONS[MODE_CODE]);
         modeItem.setText(MODE_LABELS[MODE_CODE]);
         modeItem.addSelectionListener(new SelectionAdapter() {
             @Override
@@ -780,7 +784,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         installAudioTranscriptionPreferenceListener();
         refreshPushToTalkAvailability();
 
-        sash.setWeights(new int[] { 80, 20 });
+        sash.setWeights(new int[] { 70, 30 });
 
         connectionListener = state -> asyncExec(() -> {
             updateConnectionUi();
@@ -1032,12 +1036,11 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             }
         }
         // A model (and optional effort) chosen at creation time (e.g. a custom prompt override)
-        // sticks: marking it chosen keeps populateModels from replacing it with the server default,
-        // and the effort seed rides every turn/start of this surface.
+        // stays an explicit choice rather than being replaced by the catalog recommendation.
+        // The effort seed rides every turn/start of this surface.
         final String model = params.model();
         final ReasoningEffort effort = params.reasoningEffort();
         if (model != null) {
-            modelChosen = true;
             selectedModelId = model;
             applyModelSelection(model, selectorModelLabel(), effort);
         } else if (effort != null) {
@@ -1154,6 +1157,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     public void onSessionDisconnected() {
         asyncExec(() -> {
             threadReady = false;
+            modelSettingsGeneration++; resolvedModelSettings = null; updateModelLabel();
             waitingRequests = 0;
             latestThreadStatus = null;
             stopWhenTurnStarts = false;
@@ -1191,6 +1195,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                         if (current != session.client() || !session.isConnected()) { return; }
                         reconcileHistory(stored);
                         threadReady = true;
+                        refreshCliModelSettings();
                         latestThreadStatus = stored == null ? null : stored.status();
                         updateConnectionUi();
                         postInfo("Connection restored. Conversation reloaded; queued messages remain paused.");
@@ -1457,6 +1462,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
      * only asks for a refresh when that startup load has not landed (connect raced, or it failed).
      */
     private void loadModels() {
+        refreshCliModelSettings();
         if (!session.modelCatalog().isLoaded()) {
             session.refreshModelCatalog();
         }
@@ -1468,23 +1474,11 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             return;
         }
         models.clear();
-        Model defaultModel = null;
         for (final Model model : loaded) {
-            if (model == null) {
-                continue;
-            }
-            models.add(model);
-            if (Boolean.TRUE.equals(model.isDefault())) {
-                defaultModel = model;
-            }
+            if (model != null) { models.add(model); }
         }
-        if (!modelChosen && defaultModel != null) {
-            // Leave the effort at "default" (null on the wire); the label resolves it for display.
-            applyModelSelection(modelId(defaultModel), modelLabel(defaultModel), selectedEffort);
-        } else {
-            // Refresh the label now that the model list (and thus default efforts) is known.
-            applyModelSelection(selectedModelId, selectorModelLabel(), selectedEffort);
-        }
+        // A catalog recommendation is not the user's effective CLI configuration.
+        updateModelLabel();
     }
 
     private static String modelId(final Model model) {
@@ -1502,11 +1496,6 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             }
         }
         return null;
-    }
-
-    /** Reasoning effort the model applies by default, or null when unknown. */
-    private static ReasoningEffort defaultEffort(final Model model) {
-        return model == null ? null : ReasoningEffort.fromWire(model.defaultReasoningEffort());
     }
 
     /** UI thread only: label of the currently selected model, or the default-model label. */
@@ -1532,10 +1521,55 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private void applyModelSelection(final String modelId, final String label, final ReasoningEffort effort) {
         selectedModelId = modelId;
         selectedEffort = effort;
-        // Show the effort that will actually be used: the explicit choice, or the model's default.
-        final ReasoningEffort shown = effort != null ? effort : defaultEffort(findModel(modelId));
-        modelItem.setText(shown == null ? label : label + " " + shown.wire());
+        resolvedModelSettings = null;
+        modelSettingsFailed = false;
+        modelSettingsGeneration++;
+        updateModelLabel();
+        refreshCliModelSettings();
+    }
+
+    private void updateModelLabel() {
+        final CliModelSettings effective = resolvedModelSettings;
+        final String model = effective == null ? selectedModelId : effective.model();
+        final Model catalogModel = findModel(model);
+        String label = model == null ? DEFAULT_MODEL_LABEL : catalogModel == null ? model : modelLabel(catalogModel);
+        if (selectedModelId == null && model != null) { label = "CLI: " + label; }
+        if (modelSettingsFailed) { label += " (unavailable)"; }
+        final ReasoningEffort effort = effective == null ? selectedEffort : effective.effort();
+        modelItem.setText(effort == null ? label : label + " " + effort.wire());
+        modelItem.setToolTipText((selectedModelId == null ? "Model source: effective CLI configuration (including project settings)."
+                : "Model source: explicit conversation selection; overrides CLI configuration.")
+                + "\n" + (model == null ? "Resolving model…" : "Model for the next task: " + model)
+                + "\n" + (selectedEffort == null ? "Effort: CLI configuration, then the model default." : "Effort: explicit conversation selection.")
+                + "\nChanges apply to the next task; the running task keeps its model."
+                + (modelSettingsFailed ? "\nCould not read CLI settings. Check CLI Configuration and reconnect, or choose an explicit model and effort." : ""));
         relayoutBottomBar(modelItem);
+    }
+
+    private void refreshCliModelSettings() {
+        if (!session.isConnected() || threadId == null || threadStarting) { return; }
+        final int generation = ++modelSettingsGeneration;
+        final String chosenModel = selectedModelId;
+        final ReasoningEffort chosenEffort = selectedEffort;
+        final String cwd = fileSearchRoot;
+        final List<Model> catalog = new ArrayList<>(models);
+        final org.codexide.codex.CodexHarnessClient client = session.client();
+        session.executeMetadata(() -> {
+            try {
+                final CliModelSettings settings = CliModelSettings.resolve(client, cwd, chosenModel, chosenEffort, catalog);
+                asyncExec(() -> {
+                    if (generation == modelSettingsGeneration && session.client() == client && session.isConnected()) {
+                        resolvedModelSettings = settings; modelSettingsFailed = false; updateModelLabel();
+                    }
+                });
+            } catch (final RuntimeException ex) {
+                asyncExec(() -> {
+                    if (generation == modelSettingsGeneration && session.client() == client) {
+                        resolvedModelSettings = null; modelSettingsFailed = true; updateModelLabel();
+                    }
+                });
+            }
+        });
     }
 
     /** UI thread only: pops the combined model + effort menu under the selector item. */
@@ -2246,7 +2280,6 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                 if (!item.getSelection()) {
                     return;
                 }
-                modelChosen = true;
                 applyModelSelection(modelId, label, effort);
                 rememberChoices();
             }
@@ -2406,7 +2439,6 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             if (APPROVAL_VALUES[i].wire().equals(store.getString(ConversationPreferences.APPROVAL))) { setApproval(i); }
         }
         final String model = store.getString(ConversationPreferences.MODEL);
-        modelChosen = !model.isEmpty();
         applyModelSelection(model.isEmpty() ? null : model, model.isEmpty() ? DEFAULT_MODEL_LABEL : model,
                 ReasoningEffort.fromWire(store.getString(ConversationPreferences.EFFORT)));
     }
@@ -2445,7 +2477,6 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             if (APPROVAL_VALUES[i].wire().equals(state.optString("approval", ""))) { setApproval(i); }
         }
         final String model = state.optString("model", "");
-        modelChosen = !model.isEmpty();
         applyModelSelection(model.isEmpty() ? null : model, model.isEmpty() ? DEFAULT_MODEL_LABEL : model,
                 ReasoningEffort.fromWire(state.optString("effort", "")));
         setDraft(state.optString("draft", ""));
@@ -2518,12 +2549,22 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         modeIndex = index;
         modeItem.setText(MODE_LABELS[index]);
         relayoutBottomBar(modeItem);
+        modeItem.setToolTipText(ChatModeHelp.DESCRIPTIONS[index] + "\n" + ChatModeHelp.BOUNDARY);
+        input.setMessage(ChatModeHelp.shortHint(index) + " · Enter to send");
+        updateModeHint();
+        modeHint.setToolTipText(ChatModeHelp.DESCRIPTIONS[index] + "\n" + ChatModeHelp.BOUNDARY);
+        history.setModeHelp("Codex · " + MODE_LABELS[index], ChatModeHelp.DESCRIPTIONS[index]);
         if (index == MODE_PLAN) {
             setPlanMode(true);
         } else {
             lastNonPlanMode = index;
             setPlanMode(false);
         }
+    }
+
+    private void updateModeHint() {
+        modeHint.setText(ChatModeHelp.shortHint(modeIndex) + (turnInProgress ? " · applies to the next task" : ""));
+        modeHint.getParent().layout(true, true);
     }
 
     /** UI thread only: applies an approval-policy selection. */
@@ -2573,10 +2614,6 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         planMode = enabled;
         approvalItem.setEnabled(!enabled);
         input.setBackground(enabled ? getDisplay().getSystemColor(SWT.COLOR_INFO_BACKGROUND) : null);
-        history.addBubble(ChatBubble.Kind.INFO, enabled ? "Plan mode on : next messages run read-only; the agent proposes a plan instead of acting." : "Plan mode off", true);
-        if (enabled && turnInProgress) {
-            history.addBubble(ChatBubble.Kind.INFO, "The running turn keeps its permissions; plan mode will apply to the next message.", true);
-        }
     }
 
     /** UI thread only: leaves plan mode and asks the agent to implement the plan it proposed. */
@@ -2837,19 +2874,16 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         final boolean plan = planMode && !steer;
         final String model = selectedModelId;
         final ReasoningEffort effort = selectedEffort;
-        // Official collaboration mode (experimental API): a plan turn makes the server inject its
-        // plan-mode instructions and expose the request_user_input tool, so the agent can ask the
-        // user multiple-choice questions (rendered by UserInputPanel). The mode sticks to the
-        // thread until changed, so non-plan turns explicitly reset it to default. The wire form
-        // requires the model, so nothing is sent while the model list has not resolved yet.
-        final CollaborationMode collaboration = model == null ? null : plan ? CollaborationMode.plan(model, effort) : CollaborationMode.defaultMode(model, effort);
+        final int settingsGeneration = modelSettingsGeneration;
+        final String settingsCwd = fileSearchRoot;
+        final List<Model> settingsCatalog = new ArrayList<>(models);
         String wireText = ideContext == null || ideContext.isEmpty() ? message : message + "\n\n" + ideContext;
         if (plan) {
             wireText = "[Plan mode] Analyze only. Do NOT modify files or SAP objects, and do not call state-changing MCP tools."
                     + " The local sandbox is read-only; external MCP permissions are configured separately." + " Explore the code as much as needed, then produce a detailed implementation plan:"
                     + " numbered steps, files to change, risks, and open questions. Use the plan tool" + " (update_plan) to structure the steps, and end your reply with the full plan in markdown."
-                    + (collaboration == null ? ""
-                            : " If a key decision is ambiguous, first ask the user with the request_user_input tool" + " (short multiple-choice options) before finalizing the plan.")
+                    + " If a key decision is ambiguous, first ask the user with the request_user_input tool"
+                    + " (short multiple-choice options) before finalizing the plan."
                     + "\n\n" + wireText;
         }
         final String wireMessage = wireText;
@@ -2881,16 +2915,23 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                     if (steer) {
                         sendingClient.turns().steer(targetThread, targetTurn, wireItems);
                     } else {
+                        // Resolve again before each NEW task: CLI files may have changed and the
+                        // thread may still carry a previous explicit model. Never rely on omission
+                        // to reset a sticky thread-level override. Steers keep the active model.
+                        final CliModelSettings settings = CliModelSettings.resolve(sendingClient, settingsCwd, model, effort, settingsCatalog);
+                        asyncExec(() -> {
+                            if (settingsGeneration == modelSettingsGeneration && session.client() == sendingClient) {
+                                resolvedModelSettings = settings; modelSettingsFailed = false; updateModelLabel();
+                            }
+                        });
+                        final CollaborationMode collaboration = plan ? CollaborationMode.plan(settings.model(), settings.effort())
+                                : CollaborationMode.defaultMode(settings.model(), settings.effort());
                         final TurnStartParams params = new TurnStartParams(targetThread);
                         for (final InputItem item : wireItems) {
                             params.addInput(item);
                         }
-                        if (model != null) {
-                            params.model(model);
-                        }
-                        if (effort != null) {
-                            params.effort(effort);
-                        }
+                        params.model(settings.model());
+                        if (settings.effort() != null) { params.effort(settings.effort()); }
                         if (sandbox != null) {
                             params.sandboxPolicy(sandbox);
                         }
@@ -3071,6 +3112,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     void setTurnInProgressOnUi(final boolean inProgress) {
         if (inProgress && (!session.isConnected() || !threadReady)) { return; }
         turnInProgress = inProgress;
+        updateModeHint();
         // A completed turn is authoritative even if an idle notification is delayed.
         if (!inProgress) { latestThreadStatus = null; }
         if (!inProgress) { stopWhenTurnStarts = false; }
@@ -3439,14 +3481,12 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         if (display.isDisposed()) {
             return;
         }
-        display.asyncExec(new Runnable() {
-            @Override
-            public void run() {
-                if (!isDisposed()) {
-                    runnable.run();
-                }
-            }
-        });
+        try {
+            display.asyncExec(() -> { if (!isDisposed()) { runnable.run(); } });
+        } catch (final org.eclipse.swt.SWTException ex) {
+            // The workbench can dispose Display between the guard and asyncExec during shutdown.
+            if (ex.code != SWT.ERROR_DEVICE_DISPOSED) { throw ex; }
+        }
     }
 
     // ------------------------------------------------------------------

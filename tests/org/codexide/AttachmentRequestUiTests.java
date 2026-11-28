@@ -25,7 +25,7 @@ import org.eclipse.ui.preferences.ScopedPreferenceStore;
 
 /** Real chat Send/queue actions against the fake app-server; inspect actual JSON-RPC requests. */
 public final class AttachmentRequestUiTests {
-    private static final class MemoryStore extends ScopedPreferenceStore {
+    static final class MemoryStore extends ScopedPreferenceStore {
         private final PreferenceStore values = new PreferenceStore();
         MemoryStore() { super(null, "codexide-attachment-test"); }
         @Override public boolean getBoolean(String n) { return values.getBoolean(n); }

@@ -38,7 +38,7 @@ public final class CustomPromptsPreferencePage extends PreferencePage implements
 
     /** Mode selector: label shown / stored value (index 0 = "use the default", null). */
     private static final String[] MODE_LABELS = {
-        "Default", "Ask (read-only)", "Code (workspace write)", "Full access", "Plan" };
+        "Default", "Chat (read-only)", "Code (workspace write)", "Agent (Full Access)", "Plan" };
     private static final String[] MODE_VALUES = {
         null, ThreadStartParams.SANDBOX_READ_ONLY,
         ThreadStartParams.SANDBOX_WORKSPACE_WRITE, ThreadStartParams.SANDBOX_DANGER_FULL_ACCESS,

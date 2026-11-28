@@ -13,7 +13,7 @@ bash scripts/test.sh
 xvfb-run -a bash scripts/test.sh --ui
 ```
 
-Output: `repository/target/codexide-update-site-1.4.7-SNAPSHOT.zip` (Eclipse p2 archive).
+Output: `repository/target/codexide-update-site-1.4.8-SNAPSHOT.zip` (Eclipse p2 archive).
 CI builds and tests on Linux (including native SWT), plus core/process smoke tests on macOS and Windows. Linux attaches this ZIP. No API/SAP credentials are required for tests.
 For PDE, import the root as an Existing Project into Workspace and run an Eclipse Application
 against a separate test workspace. Manifest, plugin.xml, .project and .classpath are included.
@@ -134,3 +134,18 @@ double-click listener is exercised too. The toolbar must expose a logical 16px i
 Logs are retained under `target/workbench-tests/`. The hidden-stack assertion fails with the
 previous production placement code. These tests cover workbench/renderer behavior missing
 from the earlier widget-only suite; they do not replace a macOS user-workspace acceptance test.
+
+## Mode help and effective CLI model selection (1.4.8)
+
+`CliModelSettingsTests` runs on all CI platforms against an in-memory JSON-RPC server. It checks
+CLI configuration versus catalog recommendations, independent explicit model/effort overrides,
+project-cwd requests, changed configuration and known-unsent read failures.
+`ModeModelUiTests` constructs the actual chat, checks help/drafts and inspects turn/start and
+turn/steer requests. It covers returning from an explicit model to CLI inheritance, matching
+collaboration-mode settings, all four sandbox mappings, restored choices and an unavailable
+config. It sends no paid model requests and does not claim to test actual provider fallback.
+
+Config is resolved off SWT via app-server config/read (cwd and includeLayers=false). Preview
+reads use the metadata lane; required reads run before turn/start. Only the model/effort result
+is retained; no raw configuration is logged. A failed read is classified as known unsent and
+never retries a user task automatically. The config editor and MCP ownership stay unchanged.

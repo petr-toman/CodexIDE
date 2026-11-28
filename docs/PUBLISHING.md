@@ -58,13 +58,15 @@ qualifier. Do not overwrite binaries under an existing release/version. Publish 
 instead so cached p2 metadata continues to identify the same binaries. Archive-only releases
 without an installer are skipped; multiple installer ZIPs or malformed archives stop publication.
 
-## Publishing 1.4.7 after manual verification
+## Publishing 1.4.8 after manual verification
 
 Do not publish 1.4.6. First verify new conversations with all Codex tabs closed, after restarting
 with a hidden dock, via the main toolbar and after History double-click in macOS Eclipse.
-Also check the retained CLI Configuration editor (load/check/save) and local attachments. Then create
-tag/release **v1.4.7** from the 1.4.7 commit on `main` and attach
-**CodexIDE_1.4.7_update_site.zip**. Leave **Set as a pre-release** unchecked.
+The maintainer verified the 1.4.7 docking fix. For 1.4.8, also check mode help, drafts,
+CLI-vs-explicit model selection and switching back to CLI configuration after an explicit turn,
+plus the retained CLI Configuration editor (load/check/save) and local attachments. Then create
+tag/release **v1.4.8** from the 1.4.8 commit on `main` and attach
+**CodexIDE_1.4.8_update_site.zip**. Leave **Set as a pre-release** unchecked.
 One full release is included in **beta**, **stable** and **latest** automatically; do not
 publish separate beta/stable ZIPs or rebuild the same version with another qualifier.
 After the publication workflow succeeds, an existing 1.4.2 installation can use

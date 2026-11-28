@@ -230,7 +230,7 @@ public final class CodexUiSession {
         // turn/start.collaborationMode (plan mode with request_user_input questions).
         try {
             started.initialize(
-                    new ClientInfo("codex_eclipse", "CodexIDE Community Fork", "1.4.7"),
+                    new ClientInfo("codex_eclipse", "CodexIDE Community Fork", "1.4.8"),
                     new Capabilities().experimentalApi(true));
         } catch (final RuntimeException ex) {
             started.close();
@@ -394,7 +394,7 @@ public final class CodexUiSession {
     }
 
     /** Optional reads do not hold up conversation operations. */
-    private void executeMetadata(final Runnable task) {
+    void executeMetadata(final Runnable task) {
         final long expected = generation.get();
         metadataExecutor.execute(() -> { if (!closed && generation.get() == expected) { task.run(); } });
     }

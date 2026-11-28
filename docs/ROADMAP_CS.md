@@ -1,6 +1,6 @@
 # Další iterace CodexIDE
 
-## Aktuální iterace: oprava 1.4.7
+## Aktuální iterace: 1.4.8 — vysvětlení režimů a zdroj modelu
 
 Verze 1.5.0 a 1.5.1 byly vráceny a zůstávají stažené. Na ověřenou 1.4.3 navázala 1.4.4
 pouze se sponkou; uživatel potvrdil funkční konverzaci i skutečné rozpoznání obrázku.
@@ -18,7 +18,12 @@ Slučování technických událostí do jedné karty zůstává na přání uži
 Kandidáta 1.4.6 uživatel odmítl: nové konverzace zůstávaly ve skrytém doku, dokud neotevřel
 starší konverzaci z historie. 1.4.7 zachovává editor TOML a opravuje zobrazení cílového kontejneru.
 Přidává skutečný workbench test před/po restartu a upravuje pouze velkou ikonu v hlavní liště.
-Před vydáním je nutné zopakovat scénář v uživatelově macOS Eclipse. 1.4.6 se nepublikuje.
+Uživatel potvrdil funkční 1.4.7 v macOS Eclipse. 1.4.6 se nepublikuje.
+
+1.4.8 přidává vysvětlení režimů, název Agent (Full Access) a skutečné dědění modelu/effort
+z účinné CLI konfigurace pro adresář konverzace. Konkrétní volba v UI má přednost; návrat na CLI
+přepíše předchozí volbu při dalším úkolu. Dokování, přílohy a vlastnictví MCP se nemění.
+Kandidát vyžaduje nové uživatelské ověření v Eclipse před publikací.
 
 Níže uvedené větší integrace jsou návrhy pro pozdější samostatné iterace.
 

@@ -23,6 +23,7 @@ public final class RecoveryTests {
         final CodexHarnessClient client;
         final Set<String> held = ConcurrentHashMap.newKeySet();
         final BlockingQueue<JSONObject> requests = new LinkedBlockingQueue<>();
+        volatile JSONObject config = new JSONObject("{\"model\":\"cli-test-model\",\"model_reasoning_effort\":\"medium\"}");
         final AtomicInteger turns = new AtomicInteger();
         final AtomicBoolean alive = new AtomicBoolean(true);
         Server() throws IOException {
@@ -42,6 +43,8 @@ public final class RecoveryTests {
                             if (request.has("id") && !held.contains(method)) {
                                 final JSONObject result = new JSONObject();
                                 if ("turn/start".equals(method)) { result.put("turn", new JSONObject("{\"id\":\"turn1\",\"status\":\"inProgress\"}")); }
+                                if ("config/read".equals(method) && config != null) { result.put("config", config); }
+                                if ("model/list".equals(method)) { result.put("data", new JSONArray("[{\"id\":\"catalog-recommendation\",\"model\":\"catalog-recommendation\",\"isDefault\":true,\"defaultReasoningEffort\":\"medium\"}]")); }
                                 reply(request, result);
                             }
                         }
