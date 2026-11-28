@@ -13,7 +13,7 @@ bash scripts/test.sh
 xvfb-run -a bash scripts/test.sh --ui
 ```
 
-Output: `repository/target/codexide-update-site-1.4.3-SNAPSHOT.zip` (Eclipse p2 archive).
+Output: `repository/target/codexide-update-site-1.5.0-SNAPSHOT.zip` (Eclipse p2 archive).
 CI builds and tests on Linux (including native SWT), plus core/process smoke tests on macOS and Windows. Linux attaches this ZIP. No API/SAP credentials are required for tests.
 For PDE, import the root as an Existing Project into Workspace and run an Eclipse Application
 against a separate test workspace. Manifest, plugin.xml, .project and .classpath are included.
@@ -26,6 +26,16 @@ against a separate test workspace. Manifest, plugin.xml, .project and .classpath
 - conservative unknown-approval fallback and read-only Plan sandbox;
 - incremental ANSI/OSC cleanup across deltas, control characters and bounded previews;
 - native SWT hidden-output behavior, toggling, viewport bounds and message header/copy rendering.
+
+## Presentation checks (1.5.0)
+
+`PresentationTests` verifies prose/code/table boundaries, incomplete/mismatched streaming fences,
+code whitespace, escaped/inline-code table pipes and column alignment. It checks supported file
+mention vs image wire input and attachment recovery/history matching without a paid model.
+`PresentationUiTests` exercises individually removable chips, bounded input growth, native tables,
+code clipboard fidelity and reuse of completed blocks/selection. It checks that Send remains
+visible at 700/420/320-pixel shell widths. An optional output PNG argument captures the native
+component preview for visual inspection. It is not an end-to-end Eclipse workbench test.
 
 ## Recovery fault injection
 
@@ -49,7 +59,7 @@ Both implementation PRs are included in `main`. At the tested implementation hea
 GitHub Actions passed on Linux, macOS and Windows; native SWT execution is Linux only.
 The maintainer reported successful Eclipse testing before requesting the merge.
 That report is basic user acceptance, not a claim that every scenario/platform below was tested.
-SAP tools and paid models are not used by CI. The 1.4.3 release adds preferences help and uses the same tested transport/session behavior.
+SAP tools and paid models are not used by CI. The 1.5.0 presentation changes keep the transport/session behavior; native rendering checks run on Linux, while macOS/Windows run build and headless checks.
 
 ## Manual acceptance checklist for further builds
 
@@ -70,12 +80,16 @@ SAP tools and paid models are not used by CI. The 1.4.3 release adds preferences
     to prove non-delivery. The plugin must never replay the task automatically.
 11. Stop a turn before its ID arrives and while an unrelated read is blocked. If the server never
     confirms cancellation, use Reconnect; cancellation does not guarantee rollback of side effects.
-12. Reconnect while approving a command, with a question form open, and with two chat tabs.
+12. Select/drop mixed local files and images, remove one, queue a message and restore a draft.
+    Check that only selected paths are sent. Verify the CLI can read the document using its permissions.
+13. Render ABAP/code/table answers in light/dark themes and a narrow dock on macOS and Windows.
+    Copy code/table, scroll within a large block, and select completed code while prose streams.
+14. Reconnect while approving a command, with a question form open, and with two chat tabs.
     Old approvals must disappear and must not approve commands on the new process.
 
 ## Follow-up work
 
-Conversation virtualization, expandable tool cards, richer Markdown/tables, ADT-specific navigation
+Conversation virtualization, expandable tool cards, syntax highlighting and ADT-specific navigation
 and form elicitation should be separate changes. Form support is not fixed by sandbox permissions.
 
 

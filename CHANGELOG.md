@@ -2,7 +2,18 @@
 
 Both iterations are integrated into `main` through [PR #1](https://github.com/petr-toman/CodexIDE/pull/1)
 and [PR #2](https://github.com/petr-toman/CodexIDE/pull/2). Eclipse testing was reported successful
-by the maintainer on 2026-11-28. Version 1.4.3 is prepared for the stable and beta channels.
+by the maintainer on 2026-11-28. The 1.5.0 iteration refreshes the composer and message presentation.
+
+## 1.5.0 — 2026-11-28
+
+- Introduce a bordered composer with a theme-aware HiDPI paperclip, multiple-file selection, file drop and individually removable attachment chips.
+- Keep images as image input; pass other readable local files as app-server file mentions. Preserve attachment paths through queues, drafts and uncertain-delivery recovery.
+- Grow the wrapped input to a bounded height; keep Send visible in narrow docked views with a responsive model label.
+- Separate labelled access/approval controls; move Logs and goal actions into the More menu.
+- Move connection/usage status to a compact header; show Reconnect when needed and keep routine thread status out of the transcript.
+- Render Markdown code in bounded, scrollable cards with language labels and exact Copy; render tables as native virtual tables with column alignment and TSV copying.
+- Reuse unchanged document widgets during streaming, retaining completed code selections; add parser, attachment/recovery and native SWT presentation checks.
+- Grouped/collapsible tool activity, whole-history virtualization and dedicated ADT editor context remain follow-up work.
 
 ## 1.4.3 — 2026-11-28
 

@@ -25,7 +25,9 @@ javac @target/regression-compile.args
 java @target/regression-java.args org.codexide.RegressionTests
 java @target/regression-java.args org.codexide.codex.ExecutableTests
 java @target/regression-java.args org.codexide.RecoveryTests
+java @target/regression-java.args org.codexide.PresentationTests
 if [[ "${1:-}" == "--ui" ]]; then
   java @target/regression-java.args org.codexide.ChatUiTests
   java @target/regression-java.args org.codexide.RecoveryUiTests
+  java @target/regression-java.args org.codexide.PresentationUiTests
 fi

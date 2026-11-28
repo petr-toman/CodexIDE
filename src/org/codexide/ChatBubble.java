@@ -1,21 +1,13 @@
 package org.codexide;
 
-import java.util.List;
-
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.custom.StyleRange;
 import org.eclipse.swt.custom.StyledText;
-import org.eclipse.swt.events.MouseAdapter;
-import org.eclipse.swt.events.MouseEvent;
-import org.eclipse.swt.events.MouseMoveListener;
 import org.eclipse.swt.events.PaintEvent;
 import org.eclipse.swt.events.PaintListener;
 import org.eclipse.swt.graphics.Color;
-import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
-import org.eclipse.swt.program.Program;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Label;
@@ -28,9 +20,8 @@ import org.eclipse.swt.widgets.Listener;
  * reasoning, plans, and other non-message {@code ThreadItem} types.
  *
  * <p>
- * Message text is kept as raw markdown and rendered through {@link MarkdownText}: headers,
- * bold/italic, strikethrough, inline code, fenced code blocks, lists, quotes, and links. Links open
- * the system browser on click.
+ * Message text is kept as raw markdown. {@link MessageContent} renders prose, native code cards
+ * and tables, reusing completed blocks during streaming. Links prefer workspace editors.
  */
 final class ChatBubble extends Composite {
 
@@ -40,8 +31,8 @@ final class ChatBubble extends Composite {
 
     private static final int CORNER_RADIUS = 10;
 
-    /** Streamed appends re-render at most every this many ms (the parse is quadratic otherwise). */
-    private static final int RENDER_THROTTLE_MS = 100;
+    /** Coalesce streamed updates; completed document blocks retain their widgets. */
+    private static final int RENDER_THROTTLE_MS = 160;
 
     private final Kind kind;
     private final ChatHistoryPanel panel;
@@ -49,7 +40,8 @@ final class ChatBubble extends Composite {
     private final StringBuilder text = new StringBuilder();
     private final StringBuilder infoStreamText = new StringBuilder();
     private Color background;
-    private StyledText textWidget;
+    private MessageContent messageContent;
+    private Label attachmentSummary;
     private Label infoLabel;
     private StyledText infoStreamWidget;
     private String infoDescription;
@@ -73,9 +65,9 @@ final class ChatBubble extends Composite {
 
     private void buildMessage(final String initialText) {
         final GridLayout layout = new GridLayout(1, false);
-        layout.marginWidth = 10;
-        layout.marginHeight = 8;
-        layout.verticalSpacing = 4;
+        layout.marginWidth = 12;
+        layout.marginHeight = 10;
+        layout.verticalSpacing = 8;
         setLayout(layout);
         final Color page = panel.getDefaultBackground();
         background = kind == Kind.USER ? panel.getUserBackground() : page;
@@ -132,40 +124,9 @@ final class ChatBubble extends Composite {
                         new org.eclipse.swt.dnd.Transfer[] { org.eclipse.swt.dnd.TextTransfer.getInstance() });
             } finally { clipboard.dispose(); }
         });
-        textWidget = new StyledText(this, SWT.WRAP | SWT.READ_ONLY);
-        // Same opt-out for the StyledText, which the theme engine styles as well.
-        textWidget.setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
-        textWidget.setBackground(background);
-        textWidget.setForeground(foreground);
-        textWidget.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
-        textWidget.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseDown(final MouseEvent event) {
-                if (event.button != 1) {
-                    return;
-                }
-                final String url = linkAt(event.x, event.y);
-                if (url == null || url.startsWith("@")) {
-                    // Links starting with "@" (e.g. mentions) are inert.
-                    return;
-                }
-                // Prefer opening the target inside Eclipse when it is a file of the
-                // current workspace (honoring a trailing ":line"); otherwise fall back
-                // to the system handler. Web URLs are launched verbatim; file targets
-                // drop the line-number suffix.
-                if (!EclipseIDEContext.openWorkspaceFile(url)) {
-                    final boolean webUrl = url.startsWith("http://") || url.startsWith("https://");
-                    Program.launch(webUrl ? url : EclipseIDEContext.stripLineNumber(url));
-                }
-            }
-        });
-        textWidget.addMouseMoveListener(new MouseMoveListener() {
-            @Override
-            public void mouseMove(final MouseEvent event) {
-                final boolean overLink = linkAt(event.x, event.y) != null;
-                textWidget.setCursor(overLink ? getDisplay().getSystemCursor(SWT.CURSOR_HAND) : null);
-            }
-        });
+        messageContent = new MessageContent(this, fonts, panel);
+        messageContent.setForeground(foreground);
+        messageContent.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
         if (initialText != null && !initialText.isEmpty()) {
             text.append(initialText);
             renderText();
@@ -184,86 +145,33 @@ final class ChatBubble extends Composite {
         infoLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
     }
 
-    /** URL of the link under the given widget coordinates, or null. */
-    private String linkAt(final int x, final int y) {
-        final int offset = textWidget.getOffsetAtPoint(new Point(x, y));
-        if (offset < 0 || offset >= textWidget.getCharCount()) {
-            return null;
-        }
-        final StyleRange range = textWidget.getStyleRangeAtOffset(offset);
-        if (range != null && range.data instanceof String) {
-            return (String) range.data;
-        }
-        return null;
-    }
-
-    /**
-     * Re-renders the raw markdown into styled display text. Re-parsing the whole text on every
-     * append keeps constructs whose syntax was split across several streamed deltas correct.
-     */
+    /** Reuse completed document blocks; update only blocks whose content changed. */
     private void renderText() {
-        final MarkdownText parsed = MarkdownText.parse(text.toString());
-        textWidget.setText(parsed.displayText());
-        final List<MarkdownText.Run> runs = parsed.runs();
-        if (runs.isEmpty()) {
-            return;
-        }
-        final StyleRange[] ranges = new StyleRange[runs.size()];
-        for (int i = 0; i < runs.size(); i++) {
-            ranges[i] = toStyleRange(runs.get(i));
-        }
-        textWidget.setStyleRanges(ranges);
-        for (final MarkdownText.Run run : runs) {
-            if ((run.style() & MarkdownText.CODE_BLOCK) != 0) {
-                final int firstLine = textWidget.getLineAtOffset(run.start());
-                final int lastLine = textWidget.getLineAtOffset(Math.max(run.start(), run.start() + run.length() - 1));
-                textWidget.setLineBackground(firstLine, lastLine - firstLine + 1, panel.getCodeBackground());
-            }
-        }
-    }
-
-    private StyleRange toStyleRange(final MarkdownText.Run run) {
-        final StyleRange range = new StyleRange();
-        range.start = run.start();
-        range.length = run.length();
-        final int style = run.style();
-        if ((style & MarkdownText.LINK) != 0) {
-            range.underline = true;
-            range.underlineStyle = SWT.UNDERLINE_LINK;
-            range.data = run.url();
-        }
-        if ((style & MarkdownText.STRIKE) != 0) {
-            range.strikeout = true;
-        }
-        if ((style & (MarkdownText.CODE | MarkdownText.CODE_BLOCK)) != 0) {
-            range.font = fonts.code();
-            range.foreground = panel.getCodeForeground();
-            if ((style & MarkdownText.CODE) != 0) {
-                range.background = panel.getCodeBackground();
-            }
-        } else if (run.headerLevel() > 0) {
-            range.font = fonts.header(run.headerLevel());
-        } else {
-            final boolean bold = (style & MarkdownText.BOLD) != 0;
-            final boolean italic = (style & MarkdownText.ITALIC) != 0;
-            if (bold && italic) {
-                range.font = fonts.boldItalic();
-            } else if (bold) {
-                range.font = fonts.bold();
-            } else if (italic) {
-                range.font = fonts.italic();
-            }
-        }
-        return range;
+        messageContent.setMarkdown(text.toString());
     }
 
     Kind kind() {
         return kind;
     }
 
+    /** Display sent file names separately from the message text and its Copy action. */
+    void setAttachments(final java.util.List<String> paths) {
+        if (kind != Kind.USER || paths == null || paths.isEmpty()) { return; }
+        if (attachmentSummary == null) {
+            attachmentSummary = new Label(this, SWT.WRAP);
+            attachmentSummary.setBackground(background);
+            attachmentSummary.setForeground(panel.getUserForeground());
+            final GridData data = new GridData(SWT.FILL, SWT.TOP, true, false);
+            data.widthHint = 200; attachmentSummary.setLayoutData(data);
+        }
+        attachmentSummary.setText("Attachments: " + String.join(" · ", paths.stream().map(path -> new java.io.File(path).getName()).toList()));
+        attachmentSummary.setToolTipText(String.join("\n", paths));
+        panel.reflowSoon(this, false);
+    }
+
     /** Appends streamed delta text (USER/AGENT bubbles only). */
     void appendText(final String delta) {
-        if (textWidget == null || textWidget.isDisposed() || delta == null || delta.isEmpty()) {
+        if (messageContent == null || messageContent.isDisposed() || delta == null || delta.isEmpty()) {
             return;
         }
         text.append(delta);
@@ -272,8 +180,8 @@ final class ChatBubble extends Composite {
 
     /**
      * Coalesces streamed appends into at most one {@link #renderText()} per
-     * {@value #RENDER_THROTTLE_MS} ms: each render re-parses the whole accumulated markdown, so
-     * rendering on every delta is quadratic in the message length. The deferred render asks the
+     * {@value #RENDER_THROTTLE_MS} ms: each render splits the accumulated markdown into blocks, so
+     * rendering on every delta would still be costly. Unchanged blocks are reused. The deferred render asks the
      * panel to reflow, since the bubble height may have changed by then.
      */
     private void scheduleRender() {
@@ -288,7 +196,7 @@ final class ChatBubble extends Composite {
                     return;
                 }
                 renderPending = false;
-                if (textWidget == null || textWidget.isDisposed()) {
+                if (messageContent == null || messageContent.isDisposed()) {
                     return;
                 }
                 renderText();
@@ -299,7 +207,7 @@ final class ChatBubble extends Composite {
 
     /** Replaces the whole text with the final accumulated value. */
     void setFinalText(final String finalText) {
-        if (textWidget == null || textWidget.isDisposed() || finalText == null) {
+        if (messageContent == null || messageContent.isDisposed() || finalText == null) {
             return;
         }
         if (!finalText.contentEquals(text)) {

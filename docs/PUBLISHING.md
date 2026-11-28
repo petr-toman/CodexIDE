@@ -27,6 +27,10 @@ to read release metadata and `pages: write` / `id-token: write` only in the depl
 The normal GitHub Actions token cannot enable Pages for the first time; that is a repository
 administrator setting. If deployment protection is configured on the `github-pages` environment,
 allow the branches/tags intended to publish, according to the repository's policy.
+For this workflow, **Settings → Environments → github-pages → Deployment branches and tags**
+should allow **Branch: main** (manual/push runs) and **Tag: v*** (release runs). Branch and tag
+rules are separate. A release deployment rejected with "Tag is not allowed" requires the tag
+rule; rerun the failed jobs after adding it. Keep other protection rules in place.
 
 ## Every subsequent release
 
@@ -34,7 +38,7 @@ allow the branches/tags intended to publish, according to the repository's polic
 2. Create a GitHub Release from the matching tag/commit.
 3. Attach **one** standalone update-site ZIP to that release. Its filename must contain
    `update_site` or `update-site` and end in `.zip` (for example,
-   `CodexIDE_1.4.3_update_site.zip`). Do not attach the outer GitHub Actions artifact ZIP.
+   `CodexIDE_1.5.0_update_site.zip`). Do not attach the outer GitHub Actions artifact ZIP.
 4. Mark beta releases as **pre-release**; leave that option off only for a full stable release.
 5. Publish. **Publish Eclipse update sites** runs automatically and replaces the Pages site.
    Published/edited/deleted/unpublished release events rebuild the channel listing.
@@ -45,13 +49,13 @@ qualifier. Do not overwrite binaries under an existing release/version. Publish 
 instead so cached p2 metadata continues to identify the same binaries. Archive-only releases
 without an installer are skipped; multiple installer ZIPs or malformed archives stop publication.
 
-## Publishing 1.4.3 to both channels
+## Publishing 1.5.0 to both channels
 
-Create tag/release **v1.4.3** from the 1.4.3 commit on `main` and attach
-**CodexIDE_1.4.3_update_site.zip**. Leave **Set as a pre-release** unchecked.
+Create tag/release **v1.5.0** from the 1.5.0 commit on `main` and attach
+**CodexIDE_1.5.0_update_site.zip**. Leave **Set as a pre-release** unchecked.
 One full release is included in **beta**, **stable** and **latest** automatically; do not
 publish separate beta/stable ZIPs or rebuild the same version with another qualifier.
-After the publication workflow succeeds, an existing 1.4.2 installation can use
+After the publication workflow succeeds, an existing 1.4.x installation can use
 **Help → Check for Updates** with either channel enabled.
 
 ## Repository layout and verification

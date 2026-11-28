@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * One user submission waiting in the message queue: the text, the IDE context captured when it was
- * queued, and a snapshot of the images attached at that moment.
+ * queued, and a snapshot of the local files/images attached at that moment.
  *
  * <p>
  * The IDE context is captured at enqueue time on purpose: a queued "fix this file" refers to the
@@ -52,7 +52,7 @@ final class QueuedMessage {
         return images.size();
     }
 
-    /** Single line shown in the queue table: the first line, truncated, plus the image count. */
+    /** Single line shown in the queue table: the first line, truncated, plus the attachment count. */
     String previewLabel() {
         String preview = text.trim();
         final int newline = preview.indexOf('\n');
@@ -63,7 +63,7 @@ final class QueuedMessage {
             preview = preview.substring(0, PREVIEW_LENGTH).trim() + "…";
         }
         if (preview.isEmpty()) {
-            preview = "(image only)";
+            preview = "(attachments only)";
         }
         return images.isEmpty() ? preview : preview + "   📎" + images.size();
     }
