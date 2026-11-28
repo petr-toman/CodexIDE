@@ -9,8 +9,9 @@
 > [Roadmap (Czech)](docs/ROADMAP_CS.md) · [Changes](CHANGELOG.md) ·
 > [Download builds](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain).
 >
-> Install this fork from its GitHub Actions **update-site archive**. The codexide.org/com update
-> sites belong to upstream and do not distribute these fork changes.
+> Install from the [beta update site](https://petr-toman.github.io/CodexIDE/updates/beta/)
+> once [GitHub Pages publication](docs/PUBLISHING.md) is enabled, or use a release ZIP.
+> The codexide.org/com update sites belong to upstream and do not distribute these fork changes.
 
 <p align="center">
   <strong>The OpenAI Codex agent, built right into Eclipse.</strong><br/>
@@ -153,7 +154,24 @@ Pick your model, choose Code or Ask mode, set a reasoning effort, follow the liv
 3. For SAP: Eclipse ADT and its MCP server must be configured separately. SAP is optional for
    the core plugin.
 
-### Install this fork
+### Install from the update URL
+
+After the one-time [Pages setup](docs/PUBLISHING.md), use:
+
+1. **Help → Install New Software… → Add…**.
+2. Name: **CodexIDE Community Fork (beta)**.
+3. Location: **https://petr-toman.github.io/CodexIDE/updates/beta/**.
+4. Select the feature, install and restart. Keep this software site enabled for **Check for Updates**.
+
+The beta channel includes published beta and stable releases. `/updates/stable/` and
+`/updates/latest/` contain only full stable releases and remain empty until one is published.
+Automatic checking/downloading is configured in **Preferences → Install/Update → Automatic Updates**.
+If the site is not deployed yet, use a release ZIP as described below.
+
+### Install from a ZIP
+
+Download the standalone update-site ZIP from [Releases](https://github.com/petr-toman/CodexIDE/releases),
+or retrieve a build artifact:
 
 1. Open [Build and regression tests](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    and select a successful run for **main**. Download **CodexIDE-update-site** under Artifacts
@@ -172,8 +190,9 @@ intended for side-by-side installation. If an existing upstream build blocks ins
 uninstall only CodexIDE through **Installation Details**, restart, and install this archive.
 Keep the workspace and Codex account/configuration. Beta archives are unsigned.
 
-There is currently no update site for this fork: **Check for Updates** against an upstream site
-will not deliver these changes. Install newer fork archives using the same Archive procedure.
+For updates, add this fork's channel URL even if the original installation used a ZIP.
+**Check for Updates** against an upstream site does not deliver these fork changes.
+Manual Archive installation remains available as an alternative.
 
 ### Recovery and saved messages
 

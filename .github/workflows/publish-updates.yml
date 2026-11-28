@@ -1,0 +1,64 @@
+name: Publish Eclipse update sites
+
+on:
+  release:
+    types: [published, edited, deleted, unpublished]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-updates.yml
+      - scripts/publish-updates.py
+      - tests/publishing/**
+
+permissions:
+  contents: read
+
+# A deployment replaces the complete static site; preserve every release/channel together.
+concurrency:
+  group: eclipse-update-pages
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Release contents come from their assets, but publisher fixes come from main.
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Test release selection and p2 publication
+        run: python -m unittest discover -s tests/publishing -v
+      - name: Prepare p2 repositories from published release ZIPs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/publish-updates.py --output _site
+      - name: Save reviewable site even before Pages is enabled
+        uses: actions/upload-artifact@v4
+        with:
+          name: CodexIDE-Pages-preview
+          path: _site/
+          include-hidden-files: true
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check Pages setup
+        uses: actions/configure-pages@v5
+      - name: Deploy Eclipse update sites
+        id: deployment
+        uses: actions/deploy-pages@v4

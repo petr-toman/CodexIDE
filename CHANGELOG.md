@@ -4,6 +4,12 @@ Both iterations are integrated into `main` through [PR #1](https://github.com/pe
 and [PR #2](https://github.com/petr-toman/CodexIDE/pull/2). Eclipse testing was reported successful
 by the maintainer on 2026-11-28; version 1.4.2 remains a beta.
 
+## Distribution updates (plugin version unchanged)
+
+- Add release-driven GitHub Pages publication of beta/stable p2 update channels and a latest-stable alias.
+- Publish exact release ZIPs with checksums, p2 validation, versioned child repositories and regression tests.
+- Document one-time Pages setup and installation/automatic updates through Eclipse URLs.
+
 ## 1.4.2 beta — 2026-11-28
 
 - Detect transport crashes even between RPC calls; show connection state and Reconnect.
