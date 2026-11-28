@@ -346,6 +346,12 @@ public final class CodexConfigPreferencePage extends PreferencePage implements I
                     "Unable to save the Codex configuration:\n" + failure[0].getMessage());
             return false;
         }
+        final org.eclipse.jface.preference.IPreferenceStore local = CodexPlugin.getDefault().getPreferenceStore();
+        local.setValue(ConversationPreferences.MODEL, model);
+        local.setValue(ConversationPreferences.EFFORT, effort == null ? "" : effort);
+        if (sandboxIndex >= 0) { local.setValue(ConversationPreferences.MODE, sandboxIndex); }
+        if (approvalIndex >= 0) { local.setValue(ConversationPreferences.APPROVAL, APPROVAL_VALUES[approvalIndex]); }
+        CodexPlugin.flushPreferences();
         return true;
     }
 
