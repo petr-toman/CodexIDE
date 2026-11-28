@@ -1,11 +1,15 @@
 # Další iterace CodexIDE
 
-## 1. Spolehlivé zotavení — beta 1.4.2
+## 1. Dokončeno: základ a spolehlivé zotavení (main, 1.4.2 beta)
 
 Implementováno: detekce pádu, stav spojení a Reconnect, nezávislý Stop, zachování odeslaných
 zpráv s kontextem a přílohami, kontrola historie a zákaz automatického opakování uživatelských
-úkolů. Automatické testy používají falešný app-server. Plný Eclipse workbench a skutečný SAP
-vyžadují ruční ověření na cílových počítačích.
+úkolů. Navazuje na dokončenou iteraci 1.4.1: hledání CLI na macOS, trvalé volby a obnova
+konverzací, dokování a přepínatelné omezené výpisy. Obě iterace jsou začleněné do `main`.
+
+CI prošlo na Linuxu, macOS a Windows; nativní SWT testy běží na Linuxu. Dne 28. 11. 2026
+uživatel potvrdil úspěšné testy v Eclipse. Falešný app-server a tento provozní test nenahrazují
+ověření všech konkrétních SAP operací; beta proto zůstává označená jako beta.
 
 ## 2. Propojení s ADT editorem
 

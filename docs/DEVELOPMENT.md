@@ -43,7 +43,15 @@ from old processes. RPC acknowledgements use 5s (interrupt), 15s (initialize/acc
 30s (ordinary calls), 60s (turn start/steer), and 120s (thread start/resume); these deadlines do not
 limit the duration of a streamed agent task.
 
-## Manual acceptance on macOS and Windows
+## Validation baseline (2026-11-28)
+
+Both implementation PRs are included in `main`. At the tested implementation head,
+GitHub Actions passed on Linux, macOS and Windows; native SWT execution is Linux only.
+The maintainer reported successful Eclipse testing before requesting the merge.
+That report is basic user acceptance, not a claim that every scenario/platform below was tested.
+SAP tools and paid models are not used by CI. Version 1.4.2 is still a beta.
+
+## Manual acceptance checklist for further builds
 
 1. Install in a disposable workspace, start from Finder/Dock, test Homebrew detection and a response.
 2. Change the executable in Preferences, reconnect, then test an invalid path and recovery.
@@ -55,7 +63,6 @@ limit the duration of a streamed agent task.
 7. Generate long terminal output; toggle Logs, scroll up during streaming and check approvals/errors
    and final answers. Also test a real long model answer.
 8. Read one ABAP report through the configured sap_adt MCP and compare with ADT.
-
 9. Kill `codex app-server` during a response. Expect disconnected status, stopped progress,
    a paused queue and an editable composer. Reconnect; verify every open conversation reloads.
 10. Disconnect while a message is being accepted. Check its saved delivery card and history before

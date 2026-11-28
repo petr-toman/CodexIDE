@@ -1,12 +1,26 @@
-# CodexIDE Community Fork — testovací sestavení
+# CodexIDE Community Fork — instalace a provoz (1.4.2 beta)
 
 Fork vychází z openconcerto/CodexIDE. Používá původní Java/SWT rozhraní a stejný Codex app-server.
 Nepřidává další AI server ani nemění přihlášení k Codex CLI.
 
+## Aktuální stav
+
+Obě dokončené iterace jsou součástí `main`: spouštění CLI, ukládání nastavení a konverzací,
+přepínač výpisů a zotavení po chybě. Dne 28. 11. 2026 uživatel potvrdil úspěšné testy v Eclipse.
+Verze zůstává beta; rozšířená integrace ADT a MCP formuláře jsou v dalším plánu.
+
+## Předpoklady
+
+- Eclipse 2025-12 / 4.38 nebo novější; Java 21+ pro běh pluginu.
+- Nainstalovaný a přihlášený Codex CLI (`codex --version`, `codex login status`).
+- Pro SAP navíc ADT, přihlášený SAP projekt a zapnutý ADT MCP server.
+
 ## Instalace ZIP
 
-1. Stáhněte artefakt posledního úspěšného běhu **Build and regression tests** v tomto forku.
-   Rozbalte vnější ZIP z GitHub Actions: uvnitř je samotný ZIP update site.
+1. Na [GitHub Actions](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
+   otevřete úspěšný běh větve **main** a stáhněte artefakt **CodexIDE-update-site**.
+   Stažení může vyžadovat přihlášení ke GitHubu. Rozbalte vnější ZIP: uvnitř je instalační
+   `codexide-update-site-1.4.2-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
 2. Eclipse → **Help → Install New Software… → Add… → Archive…** a vyberte ZIP update site.
 3. Zvolte **CodexIDE Community Fork**, potvrďte instalaci a restartujte Eclipse.
 4. Pokud již nainstalovaný upstream blokuje aktualizaci, odinstalujte pouze CodexIDE v
@@ -16,6 +30,8 @@ Nepřidává další AI server ani nemění přihlášení k Codex CLI.
 Fork zachovává ID `org.codexide`, aby navázal na existující nastavení a pohledy.
 Upstream a fork nejsou určeny k souběžné instalaci jako dva oddělené pluginy.
 Testovací balíček není podepsaný vydavatelským certifikátem.
+Fork zatím nemá vlastní online update site. Adresy codexide.org/com instalují upstream,
+ne tento fork; nové verze forku instalujte znovu přes **Archive…**.
 
 ## macOS: běžné spuštění z Docku
 
@@ -62,12 +78,14 @@ globálního `~/.codex/config.toml`; ukládají se do nastavení workspace.
 MCP zůstává nastavené v Codex CLI. Eclipse s ADT musí běžet a SAP projekt být přihlášený.
 Fork nepřidává nové SAP nástroje ani podporu editace všech ADT objektů.
 
-Prošlo sestavení a automatické testy jádra a SWT komponent na Linuxu. Ještě je potřeba na skutečném
-Macu/Windows potvrdit spuštění z Docku, restart Eclipse s více konverzacemi, umístění v perspektivě
-ABAP a spojení s reálným CLI/SAP MCP. Vzhled je první úprava SWT rozhraní, nikoli úplný redesign.
+Automatické sestavení a testy jádra/spuštění prošly na Linuxu, macOS a Windows; nativní SWT testy
+běží na Linuxu. Základní provoz v Eclipse byl uživatelsky ověřen 28. 11. 2026. To není potvrzení
+všech kombinací systému, perspektivy a SAP operací. Pro konkrétní SAP workflow ověřte chování
+v testovacím prostředí; podrobný seznam scénářů je v [DEVELOPMENT.md](DEVELOPMENT.md).
+Vzhled je průběžná úprava SWT rozhraní, nikoli úplný redesign.
 
 
-## Beta 1.4.2: zotavení po chybě
+## Zotavení po chybě (od 1.4.2)
 
 Nový ZIP nainstaluj stejným postupem přes **Help → Install New Software → Add → Archive**.
 Jde o aktualizaci stávajícího pluginu. Po instalaci Eclipse restartuj.
