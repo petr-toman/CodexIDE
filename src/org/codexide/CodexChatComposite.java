@@ -58,7 +58,6 @@ import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.FontData;
-import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.graphics.ImageData;
 import org.eclipse.swt.graphics.ImageLoader;
 import org.eclipse.swt.graphics.Point;
@@ -101,7 +100,7 @@ import org.eclipse.swt.widgets.ToolTip;
  * sandbox, "Code" = workspace write, "Full Access" = no sandbox, "Plan" = plan mode), an
  * approval-policy selector, a combined model + reasoning-effort selector (each model is a submenu
  * listing the efforts), the account quota percentage with a context-window fill ring whose tooltip
- * carries the conversation's token usage (both hidden until known), a paperclip attachment button
+ * carries the conversation's token usage (both hidden until known), a borderless "+" attach button
  * and the send button. The selectors are flat toolbar drop-downs (no border, panel background)
  * popping menus. The chosen sandbox and approval policy are applied to every turn the surface
  * starts. While plan mode is on, every turn the surface starts is forced into a read-only sandbox
@@ -232,7 +231,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             history.reflow(false); notifyStateChanged();
         }
     }
-    /** Paperclip near the input; attaches local files and images to the next message. */
+    /** Borderless "+" icon next to the send button; attaches an image to the next message. */
     private final ToolItem attachButton;
     /** Toolbar containing composer attachment and optional audio actions. */
     private final ToolBar attachBar;
@@ -274,6 +273,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private final ToolItem approvalItem;
     private final ToolItem modelItem;
     private final ToolItem goalItem;
+    private ToolItem outputItem;
     private Runnable stateChangeListener;
     private final IPropertyChangeListener outputPreferenceListener = this::outputPreferencesChanged;
 
@@ -282,14 +282,15 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             asyncExec(() -> {
                 history.setCommandOutputVisible(CodexPlugin.getDefault().getPreferenceStore()
                         .getBoolean(ConversationPreferences.SHOW_OUTPUT));
+                if (outputItem != null && !outputItem.isDisposed()) {
+                    outputItem.setSelection(history.isCommandOutputVisible());
+                }
             });
         }
     }
 
     private final Label goalBanner;
-    private final ChatComposer composer;
-    private final Image paperclipImage;
-    private String currentThreadStatus = "";
+    private final Label attachmentsLabel;
     final PlanPanel planPanel;
     private final CTabItem planTab;
     private final CTabFolder topTabs;
@@ -373,7 +374,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private int lastNonPlanMode = MODE_CODE;
     /** Approval policy selected in the bottom bar (read from the approval-handler thread). */
     private volatile ApprovalPolicy selectedApproval = ApprovalPolicy.ON_REQUEST;
-    /** UI-thread only: absolute paths of files/images attached to the next message (legacy draft key: images). */
+    /** UI-thread only: absolute paths of images attached to the next message. */
     private final List<String> attachedImages = new ArrayList<String>();
     /** UI-thread only: one user submission waiting for {@code thread/start}. */
     private String startupPendingMessage;
@@ -458,27 +459,6 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         this.pushToTalkController = new PushToTalkController(this);
         setLayout(new GridLayout(1, false));
 
-        final Composite connectionBar = new Composite(this, SWT.NONE);
-        final GridLayout connectionLayout = new GridLayout(4, false);
-        connectionLayout.marginWidth = 0; connectionLayout.marginHeight = 0;
-        connectionBar.setLayout(connectionLayout);
-        connectionBar.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-        connectionLabel = new Label(connectionBar, SWT.WRAP);
-        final GridData statusData = new GridData(SWT.FILL, SWT.CENTER, true, false);
-        statusData.widthHint = 120;
-        connectionLabel.setLayoutData(statusData);
-        reconnectButton = new Button(connectionBar, SWT.PUSH);
-        reconnectButton.setText("Reconnect");
-        reconnectButton.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
-        reconnectButton.addListener(SWT.Selection, event -> {
-            reconnectButton.setEnabled(false);
-            CodexPlugin.getDefault().restartSession(error -> {
-                if (isDisposed()) { return; }
-                if (error != null) { postInfo("✖ Reconnect failed. Check Preferences > Codex > Connection and retry."); }
-                updateConnectionUi();
-            });
-        });
-
         sash = new SashForm(this, SWT.VERTICAL);
         sash.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
@@ -523,6 +503,27 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         final Composite inputArea = new Composite(sash, SWT.NONE);
         inputArea.setLayout(new GridLayout(1, false));
 
+        final Composite connectionBar = new Composite(inputArea, SWT.NONE);
+        connectionBar.setLayout(new GridLayout(2, false));
+        connectionBar.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        connectionLabel = new Label(connectionBar, SWT.NONE);
+        connectionLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        reconnectButton = new Button(connectionBar, SWT.PUSH);
+        reconnectButton.setText("Reconnect");
+        reconnectButton.addListener(SWT.Selection, event -> {
+            reconnectButton.setEnabled(false);
+            CodexPlugin.getDefault().restartSession(error -> {
+                if (isDisposed()) { return; }
+                if (error != null) { postInfo("✖ Reconnect failed. Check Preferences > Codex > Connection and retry."); }
+                updateConnectionUi();
+            });
+        });
+        attachmentsLabel = new Label(inputArea, SWT.NONE);
+        final GridData attachData = new GridData(SWT.FILL, SWT.CENTER, true, false);
+        attachData.exclude = true;
+        attachmentsLabel.setLayoutData(attachData);
+        attachmentsLabel.setVisible(false);
+
         // "Execute plan" bar, hidden until a plan-mode turn completes: the run button on the left,
         // the plan step counter next to it.
         executePlanBar = new Composite(inputArea, SWT.NONE);
@@ -561,9 +562,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             }
         });
 
-        composer = new ChatComposer(inputArea, this::addAttachments, this::ensureComposerRoom);
-        composer.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-        input = composer.input;
+        input = new Text(inputArea, SWT.MULTI | SWT.WRAP | SWT.V_SCROLL | SWT.BORDER);
+        input.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
         input.setEnabled(false);
         input.setMessage("Ask Codex…  Enter to send · Shift+Enter for a new line");
         mentionPopup = new FileMentionPopup(input, new FileMentionPopup.Listener() {
@@ -635,40 +635,25 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         });
         installInputContextMenu();
 
-        // Composer footer: paperclip/audio, model, More, Send. Permissions have their own
-        // clearly labelled row; connection and usage indicators stay in the compact header.
-        final Composite bottomBar = composer.footer;
+        // Bottom bar: mode | approvals | model + effort | goal | quota | context ring | attach |
+        // send. The selectors are flat drop-down toolbar items (no border, panel background)
+        // popping
+        // menus, rather than native combos. The selector toolbar grabs the horizontal slack so the
+        // quota, context ring and buttons stay pinned to the right edge.
+        final Composite bottomBar = new Composite(inputArea, SWT.NONE);
+        bottomBar.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        final GridLayout bottomLayout = new GridLayout(5, false);
+        bottomLayout.marginWidth = 0;
+        bottomLayout.marginHeight = 0;
+        bottomBar.setLayout(bottomLayout);
 
-        attachBar = new ToolBar(bottomBar, SWT.FLAT);
-        attachButton = new ToolItem(attachBar, SWT.PUSH);
-        paperclipImage = ChatComposer.paperclip(getDisplay());
-        attachButton.setImage(paperclipImage);
-        attachButton.setToolTipText("Attach files or images; drop files here or paste an image");
-        attachButton.setEnabled(false);
-        attachButton.addSelectionListener(new SelectionAdapter() {
-            @Override
-            public void widgetSelected(final SelectionEvent event) {
-                chooseAttachments();
-            }
-        });
-
-        attachBar.addListener(SWT.MouseDown, new Listener() {
-            @Override
-            public void handleEvent(final Event event) {
-                if (event.button == 1 && pushToTalkButton != null && !pushToTalkButton.isDisposed() && attachBar.getItem(new Point(event.x, event.y)) == pushToTalkButton) {
-                    beginPushToTalk();
-                }
-            }
-        });
-
-        final ToolBar permissionsBar = new ToolBar(composer.permissions, SWT.FLAT);
         final ToolBar selectorBar = new ToolBar(bottomBar, SWT.FLAT);
         selectorBar.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, true, false));
 
-        modeItem = new ToolItem(permissionsBar, SWT.DROP_DOWN);
+        modeItem = new ToolItem(selectorBar, SWT.DROP_DOWN);
         modeItem.setToolTipText(
                 "Ask: read-only : Code: workspace write : Full Access: writes anywhere, network : Plan mode:  the agent explores the code and proposes a plan without modifying anything");
-        modeItem.setText("Access: " + MODE_LABELS[MODE_CODE]);
+        modeItem.setText(MODE_LABELS[MODE_CODE]);
         modeItem.addSelectionListener(new SelectionAdapter() {
             @Override
             public void widgetSelected(final SelectionEvent event) {
@@ -676,9 +661,9 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             }
         });
 
-        approvalItem = new ToolItem(permissionsBar, SWT.DROP_DOWN);
+        approvalItem = new ToolItem(selectorBar, SWT.DROP_DOWN);
         approvalItem.setToolTipText("When Codex asks for approval before commands and file changes");
-        approvalItem.setText("Approval: " + APPROVAL_SHORT_LABELS[0]);
+        approvalItem.setText(APPROVAL_SHORT_LABELS[0]);
         approvalItem.addSelectionListener(new SelectionAdapter() {
             @Override
             public void widgetSelected(final SelectionEvent event) {
@@ -696,9 +681,9 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             }
         });
 
-        goalItem = new ToolItem(new ToolBar(bottomBar, SWT.FLAT), SWT.PUSH);
-        goalItem.setToolTipText("More options: command logs, conversation goal and reconnect");
-        goalItem.setText("⋯");
+        goalItem = new ToolItem(selectorBar, SWT.DROP_DOWN);
+        goalItem.setToolTipText("Set a thread goal and token budget");
+        goalItem.setText("Goal");
         goalItem.addSelectionListener(new SelectionAdapter() {
             @Override
             public void widgetSelected(final SelectionEvent event) {
@@ -711,7 +696,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
 
         quotaWarnColor = new Color(getDisplay(), 224, 128, 0);
 
-        quotaLabel = new Label(connectionBar, SWT.NONE);
+        quotaLabel = new Label(bottomBar, SWT.NONE);
         final GridData quotaData = new GridData(SWT.RIGHT, SWT.CENTER, false, false);
         quotaData.exclude = true;
         quotaLabel.setLayoutData(quotaData);
@@ -726,7 +711,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             }
         });
 
-        contextIndicator = new Canvas(connectionBar, SWT.DOUBLE_BUFFERED);
+        contextIndicator = new Canvas(bottomBar, SWT.DOUBLE_BUFFERED);
         final GridData contextData = new GridData(SWT.RIGHT, SWT.CENTER, false, false);
         contextData.widthHint = 16;
         contextData.heightHint = 16;
@@ -737,6 +722,27 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             @Override
             public void paintControl(final PaintEvent event) {
                 paintContextIndicator(event);
+            }
+        });
+
+        attachBar = new ToolBar(bottomBar, SWT.FLAT);
+        attachButton = new ToolItem(attachBar, SWT.PUSH);
+        attachButton.setText("+");
+        attachButton.setToolTipText("Attach an image (or paste one with Ctrl+V)");
+        attachButton.setEnabled(false);
+        attachButton.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(final SelectionEvent event) {
+                chooseImage();
+            }
+        });
+
+        attachBar.addListener(SWT.MouseDown, new Listener() {
+            @Override
+            public void handleEvent(final Event event) {
+                if (event.button == 1 && pushToTalkButton != null && !pushToTalkButton.isDisposed() && attachBar.getItem(new Point(event.x, event.y)) == pushToTalkButton) {
+                    beginPushToTalk();
+                }
             }
         });
 
@@ -755,15 +761,22 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             }
         });
 
-        history.setCommandOutputVisible(CodexPlugin.getDefault().getPreferenceStore().getBoolean(ConversationPreferences.SHOW_OUTPUT));
+        outputItem = new ToolItem(selectorBar, SWT.CHECK);
+        outputItem.setText("Logs");
+        outputItem.setToolTipText("Show or hide command output (saved for this workspace)");
+        outputItem.setSelection(CodexPlugin.getDefault().getPreferenceStore().getBoolean(ConversationPreferences.SHOW_OUTPUT));
+        history.setCommandOutputVisible(outputItem.getSelection());
+        outputItem.addListener(SWT.Selection, event -> {
+            CodexPlugin.getDefault().getPreferenceStore().setValue(ConversationPreferences.SHOW_OUTPUT, outputItem.getSelection());
+            CodexPlugin.flushPreferences();
+        });
         CodexPlugin.getDefault().getPreferenceStore().addPropertyChangeListener(outputPreferenceListener);
         restoreLastChoices();
 
         installAudioTranscriptionPreferenceListener();
         refreshPushToTalkAvailability();
 
-        sash.setWeights(new int[] { 75, 25 });
-        sash.addListener(SWT.Resize, event -> ensureComposerRoom());
+        sash.setWeights(new int[] { 80, 20 });
 
         connectionListener = state -> asyncExec(() -> {
             updateConnectionUi();
@@ -781,7 +794,6 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                 session.removeConnectionListener(connectionListener);
                 detach();
                 mentionPopup.dispose();
-                paperclipImage.dispose();
                 if (diffFont != null && !diffFont.isDisposed()) {
                     diffFont.dispose();
                 }
@@ -800,6 +812,13 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             }
         });
 
+        attachmentsLabel.addMouseListener(new org.eclipse.swt.events.MouseAdapter() {
+            @Override
+            public void mouseDoubleClick(final org.eclipse.swt.events.MouseEvent event) {
+                attachedImages.clear();
+                refreshAttachments();
+            }
+        });
     }
 
     /** A monospace font derived from {@code base}; the caller disposes it. */
@@ -1197,13 +1216,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         final CodexUiSession.ConnectionState state = session.connectionState();
         connectionLabel.setText(state == CodexUiSession.ConnectionState.CONNECTING ? "Connecting…"
                 : !session.isConnected() ? "Connection interrupted"
-                : !threadReady ? "Conversation needs recovery" : waitingRequests > 0 ? "Waiting for your decision"
-                : "Connected" + (currentThreadStatus.isEmpty() ? "" : " · " + currentThreadStatus));
-        final boolean needsRecovery = !session.isConnected() || !threadReady;
-        reconnectButton.setVisible(needsRecovery);
-        ((GridData) reconnectButton.getLayoutData()).exclude = !needsRecovery;
+                : !threadReady ? "Connected · conversation needs recovery" : waitingRequests > 0 ? "Waiting for your decision" : "Connected");
         reconnectButton.setEnabled(state != CodexUiSession.ConnectionState.CONNECTING);
-        connectionLabel.setForeground(getDisplay().getSystemColor(needsRecovery ? SWT.COLOR_DARK_RED : SWT.COLOR_WIDGET_FOREGROUND));
         // Keep the text editable even while disconnected.
         if (threadId != null) { sendButton.setEnabled(session.isConnected() && threadReady && !hasUncertainSubmission()); }
         for (final SubmissionCard card : submissions) { card.refresh(); }
@@ -1499,8 +1513,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         selectedEffort = effort;
         // Show the effort that will actually be used: the explicit choice, or the model's default.
         final ReasoningEffort shown = effort != null ? effort : defaultEffort(findModel(modelId));
-        final String fullLabel = shown == null ? label : label + " · " + shown.wire();
-        composer.setModelLabel(modelItem, fullLabel);
+        modelItem.setText(shown == null ? label : label + " " + shown.wire());
         relayoutBottomBar(modelItem);
     }
 
@@ -1517,14 +1530,6 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     /** UI thread only: pops the goal menu with Set/Clear options. */
     private void showGoalMenu() {
         final Menu menu = new Menu(goalItem.getParent());
-        final MenuItem logs = new MenuItem(menu, SWT.CHECK);
-        logs.setText("Show command output (Logs)");
-        logs.setSelection(history.isCommandOutputVisible());
-        logs.addListener(SWT.Selection, event -> {
-            CodexPlugin.getDefault().getPreferenceStore().setValue(ConversationPreferences.SHOW_OUTPUT, logs.getSelection());
-            CodexPlugin.flushPreferences();
-        });
-        new MenuItem(menu, SWT.SEPARATOR);
         final MenuItem setItem = new MenuItem(menu, SWT.PUSH);
         setItem.setText("Define goal");
         setItem.addSelectionListener(new SelectionAdapter() {
@@ -1541,11 +1546,6 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                 clearGoal();
             }
         });
-        new MenuItem(menu, SWT.SEPARATOR);
-        final MenuItem reconnect = new MenuItem(menu, SWT.PUSH);
-        reconnect.setText("Reconnect Codex");
-        reconnect.setEnabled(session.connectionState() != CodexUiSession.ConnectionState.CONNECTING);
-        reconnect.addListener(SWT.Selection, event -> reconnectButton.notifyListeners(SWT.Selection, new Event()));
         showDropDown(menu, goalItem);
     }
 
@@ -1780,7 +1780,6 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         }
         attachBar.pack(true);
         attachBar.getParent().layout(true, true);
-        composer.refreshFooter();
     }
 
     private void installAudioTranscriptionPreferenceListener() {
@@ -2234,27 +2233,20 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     }
 
     // ------------------------------------------------------------------
-    // Local file and image attachments
+    // Image attachments
     // ------------------------------------------------------------------
 
-    /** Choose multiple local files. Images use localImage; other files use file mentions. */
-    private void chooseAttachments() {
-        final FileDialog dialog = new FileDialog(getShell(), SWT.OPEN | SWT.MULTI);
-        dialog.setText("Attach files or images");
-        dialog.setFilterExtensions(new String[] { "*.*", "*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp" });
-        dialog.setFilterNames(new String[] { "All files", "Images" });
-        if (dialog.open() != null) {
-            final List<String> paths = new ArrayList<>();
-            for (final String name : dialog.getFileNames()) { paths.add(new File(dialog.getFilterPath(), name).getAbsolutePath()); }
-            addAttachments(paths);
+    /** UI thread only: prompts for an image file and attaches it to the next message. */
+    private void chooseImage() {
+        final FileDialog dialog = new FileDialog(getShell(), SWT.OPEN);
+        dialog.setText("Attach an image");
+        dialog.setFilterExtensions(new String[] { "*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp", "*.*" });
+        dialog.setFilterNames(new String[] { "Images", "All files" });
+        final String path = dialog.open();
+        if (path != null) {
+            attachedImages.add(path);
+            refreshAttachments();
         }
-    }
-
-    private void addAttachments(final List<String> paths) {
-        for (final String path : ComposerAttachments.readableFiles(paths)) {
-            if (!attachedImages.contains(path)) { attachedImages.add(path); }
-        }
-        refreshAttachments();
     }
 
     /**
@@ -2285,14 +2277,14 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         }
     }
 
-    /** Attachment removal updates only the draft; queued and sent snapshots stay intact. */
+    /** UI thread only: shows/hides the attachments band. */
     private void refreshAttachments() {
-        composer.setAttachments(attachedImages, path -> {
-            attachedImages.remove(path);
-            refreshAttachments();
-        });
-        ensureComposerRoom();
-        notifyStateChanged();
+        final boolean any = !attachedImages.isEmpty();
+        attachmentsLabel.setText(any ? "📎 " + attachedImages.size() + " image(s) attached : will be sent with the next message  (double-click to clear)" : "");
+        final GridData data = (GridData) attachmentsLabel.getLayoutData();
+        data.exclude = !any;
+        attachmentsLabel.setVisible(any);
+        attachmentsLabel.getParent().layout(true, true);
     }
 
     // ------------------------------------------------------------------
@@ -2502,7 +2494,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     /** UI thread only: applies a mode selection ("Plan" switches plan mode on). */
     private void setMode(final int index) {
         modeIndex = index;
-        modeItem.setText("Access: " + MODE_LABELS[index]);
+        modeItem.setText(MODE_LABELS[index]);
         relayoutBottomBar(modeItem);
         if (index == MODE_PLAN) {
             setPlanMode(true);
@@ -2515,7 +2507,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     /** UI thread only: applies an approval-policy selection. */
     private void setApproval(final int index) {
         selectedApproval = APPROVAL_VALUES[index];
-        approvalItem.setText("Approval: " + APPROVAL_SHORT_LABELS[index]);
+        approvalItem.setText(APPROVAL_SHORT_LABELS[index]);
         relayoutBottomBar(approvalItem);
     }
 
@@ -2666,12 +2658,12 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
 
     /**
      * UI thread only: gives the lower sash pane enough room for the queue panel plus a usable
-     * composer, including wrapped text and attachment chips. The sash splits by weights, so a pane that was sized for the composer alone would
+     * composer. The sash splits by weights, so a pane that was sized for the composer alone would
      * otherwise squeeze the input field (and the button bar under it) out of sight as soon as the
      * queue appears. Only ever grows the pane, and never past half the surface.
      */
     private void ensureComposerRoom() {
-        if (sash == null || sash.isDisposed() || queuePanel == null || queuePanel.isDisposed() || composer == null) {
+        if (sash.isDisposed() || queuePanel == null || queuePanel.isDisposed() || queuePanel.isEmpty()) {
             return;
         }
         final int total = sash.getClientArea().height;
@@ -2680,8 +2672,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             return;
         }
         final int lower = (int) ((long) total * weights[1] / (weights[0] + weights[1]));
-        final int queueHeight = queuePanel.isEmpty() ? 0 : queuePanel.computeSize(SWT.DEFAULT, SWT.DEFAULT).y;
-        final int needed = Math.max(MIN_COMPOSER_HEIGHT, composer.computeSize(Math.max(250, sash.getClientArea().width - 16), SWT.DEFAULT).y) + queueHeight + 12;
+        final int needed = queuePanel.computeSize(SWT.DEFAULT, SWT.DEFAULT).y + MIN_COMPOSER_HEIGHT;
         if (lower >= needed) {
             return;
         }
@@ -2814,10 +2805,9 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             queuePanel.setPaused(true, "connection not ready");
             return;
         }
-        final String bubbleText = message.isEmpty() ? "(attachments)" : message;
+        final String bubbleText = message.isEmpty() ? "📎 (image)" : message;
         removeStartupPreview();
         pendingUserBubble = history.addBubble(ChatBubble.Kind.USER, bubbleText, true);
-        pendingUserBubble.setAttachments(images);
         showExecutePlanBar(false);
         session.refreshRateLimits();
 
@@ -2930,7 +2920,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     }
 
     /**
-     * Builds the input item list: local images/file mentions first, then message text with any skill
+     * Builds the input item list: attached images first, then the message text with any skill
      * ({@code $name}) and app-mention ({@code @name}) references pulled out into
      * {@link InputItem#skill}/{@link InputItem#mention} items, in order. The referenced name may
      * contain spaces; the longest known name is matched after each prefix.
@@ -2938,7 +2928,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private List<InputItem> buildInput(final String message, final List<String> images) {
         final List<InputItem> items = new ArrayList<InputItem>();
         for (final String path : images) {
-            items.add(ComposerAttachments.input(path));
+            items.add(InputItem.localImage(path));
         }
         if (message != null && !message.isEmpty()) {
             appendTextAndReferences(message, items);
@@ -3508,20 +3498,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             return history.addBubble(ChatBubble.Kind.AGENT, messageText(item), reflow);
         }
         if (item.isType("userMessage")) {
-            final ChatBubble bubble = history.addBubble(ChatBubble.Kind.USER, messageText(item), reflow);
-            final List<String> paths = new ArrayList<>();
-            final JSONArray content = item.raw().optJSONArray("content");
-            if (content != null) {
-                for (int i = 0; i < content.size(); i++) {
-                    final JSONObject part = content.optJSONObject(i);
-                    if (part != null) {
-                        final String type = part.optString("type", ""), path = part.optString("path", "");
-                        if (("localImage".equals(type) || "mention".equals(type)) && new File(path).isAbsolute()) { paths.add(path); }
-                    }
-                }
-            }
-            bubble.setAttachments(paths);
-            return bubble;
+            return history.addBubble(ChatBubble.Kind.USER, messageText(item), reflow);
         }
         final ChatBubble bubble = history.addBubble(ChatBubble.Kind.INFO, describeItem(item), reflow);
         if (item.isType("commandExecution")) {
@@ -3723,13 +3700,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     // Notifications (transport reader thread), filtered on our threadId
     // ------------------------------------------------------------------
 
-    /** Keep routine status updates out of the transcript. UI thread only. */
-    void updateThreadStatus(final ThreadStatus status) {
-        currentThreadStatus = threadStatusLabel(status);
-        updateConnectionUi();
-    }
-
-    /** Maps a ThreadStatus to a human-readable label for the connection header. */
+    /** Maps a ThreadStatus to a human-readable label for display in the chat. */
     static String threadStatusLabel(final ThreadStatus status) {
         if (status == null) {
             return "";

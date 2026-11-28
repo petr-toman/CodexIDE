@@ -1,5 +1,12 @@
 <h1 align="center">CODEXIDE</h1>
 
+> **Current baseline: 1.4.3. Versions 1.5.0 and 1.5.1 are withdrawn.**
+> The 1.5.x UI changes have been reverted from `main` after user testing. The beta/stable/latest
+> channels exclude those versions. If already installed, use Eclipse **Installation Details →
+> Installation History → Revert** to return to a configuration with 1.4.3; Check for Updates
+> does not perform a downgrade. See the [rollback instructions](docs/INSTALL_CS.md#návrat-z-150--151-na-143).
+
+
 ## Quick start: install and update in Eclipse
 
 **Eclipse update site — stable channel:**
@@ -32,13 +39,11 @@ Requires **Java 21+**, **Eclipse 2025-12+**, and an installed, authenticated **C
 
 ---
 
-> **Community fork — 1.5.1:** improved macOS CLI discovery, persistent settings and
+> **Community fork — 1.4.3:** improved macOS CLI discovery, persistent settings and
 > conversations, compact command logs, connection recovery and safe message restoration.
 > Both implementation iterations are included in `main`. Basic operation has been tested in
-> Eclipse by the maintainer for the preceding release (2026-11-28). Version 1.5.0 adds a
-> paperclip composer, removable file attachments and structured code/table rendering.
-> Version 1.5.1 fixes hidden-dock activation and missing active-window handling when opening chats.
-> Extended ADT integration remains planned.
+> Eclipse by the maintainer (2026-11-28). The preferences page includes CLI setup help;
+> extended ADT integration remains planned.
 >
 > [Install and configure (Czech)](docs/INSTALL_CS.md) · [Build and testing](docs/DEVELOPMENT.md) ·
 > [Roadmap (Czech)](docs/ROADMAP_CS.md) · [Changes](CHANGELOG.md) ·
@@ -103,19 +108,6 @@ Thanks for considering giving a small boost to an independent project trying to 
 
 Codex lives in dockable views with persistent conversation settings and drafts. Local workspace context is supported; editor actions remain primarily Java/file based. SAP ADT objects can be read through a configured MCP server, but dedicated ADT editor context and navigation are still on the roadmap.
 
-### Clearer chat and attachments (1.5.0)
-
-Use the **paperclip** to select multiple local files/images, or drop files onto the composer.
-Remove individual attachments with their chips. Images use multimodal input; other files are
-passed as local file references for the CLI, so access depends on its tools and permissions.
-The input grows to a bounded height. **Access** and **Approval** stay visible in their own row;
-**More (⋯)** contains **Show command output (Logs)** and goal actions. Connection and usage live
-in the compact header; Reconnect appears when recovery is needed.
-
-Answers use spaced prose, code cards with language labels and exact **Copy**, and native tables
-with column alignment and tab-separated copying. Completed blocks retain their widgets during
-streaming. Tool-activity grouping and whole-history virtualization are planned separately.
-
 ### Agentic Plan mode
 
 Switch to **Plan Mode** to request analysis and a step-by-step implementation plan in a local read-only sandbox. External MCP tools have their own permissions: the local sandbox does not enforce a read-only SAP connection. Review the plan, then use **Execute plan** to request implementation.
@@ -172,7 +164,7 @@ Every conversation is saved, searchable and resumable across projects. The searc
 
 ### Stay in control
 
-Pick your model, choose Code or Ask mode, set a reasoning effort, follow the live token counter and keep an eye on your rolling quota in the compact connection header.
+Pick your model, choose Code or Ask mode, set a reasoning effort, follow the live token counter and keep an eye on your rolling quota from the compact toolbar under the chat box.
 
 <p align="center"><img src="https://codexide.org/images/info.png" alt="Model selector and quota indicator" /></p>
 
@@ -225,7 +217,7 @@ or retrieve a build artifact:
 1. Open [Build and regression tests](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    and select a successful run for **main**. Download **CodexIDE-update-site** under Artifacts
    (GitHub sign-in may be required).
-2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.5.1-SNAPSHOT.zip`.
+2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.3-SNAPSHOT.zip`.
    If you already have a standalone update-site ZIP, use it directly.
 3. In Eclipse select **Help → Install New Software… → Add… → Archive…** and choose the
    **inner update-site ZIP**. Select **CodexIDE Community Fork**, complete installation and restart.

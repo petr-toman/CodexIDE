@@ -39,6 +39,30 @@ def release(tag, data, *, beta=True, draft=False, published=True):
 
 
 class PublisherTests(unittest.TestCase):
+    def test_withdrawn_versions_never_reach_any_channel_or_download(self):
+        good = archive("1.4.3.202611281548")
+        versions = [release("v1.4.3", good, beta=False)]
+        for tag in ("v1.5.0", "v1.5.1", "1.5.0", "v1.5.1-beta.1"):
+            bad = release(tag, b"broken", beta=False)
+            # Withdrawal must happen before even validating/downloading an installer.
+            bad["assets"].append({"name": "duplicate_update_site.zip"})
+            versions.append(bad)
+        downloads = []
+        def fetch(url):
+            self.assertIn("/v1.4.3/", url)
+            downloads.append(url)
+            return good
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "site"
+            manifest = p.build_site("petr-toman/CodexIDE", versions, root, fetch)
+            self.assertEqual([item["tag"] for item in manifest], ["v1.4.3"])
+            self.assertEqual(len(downloads), 1)
+            for channel in ("beta", "stable", "latest"):
+                entries = ET.parse(root / "updates" / channel / "compositeContent.xml").findall("./children/child")
+                self.assertEqual([entry.get("location") for entry in entries], ["../releases/v1.4.3"])
+            self.assertFalse((root / "updates/releases/v1.5.0").exists())
+            self.assertFalse(p.is_withdrawn({"tag_name": "v1.5.10"}))
+
     def test_published_channels_preserve_versioned_repositories(self):
         beta = archive()
         stable = archive("1.4.1.202611271200")

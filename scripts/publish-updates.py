@@ -24,8 +24,16 @@ MAX_ARCHIVE = 100 * 1024 * 1024
 MAX_EXPANDED = 300 * 1024 * 1024
 TAG = re.compile(r"^v?(\d+\.\d+\.\d+)(?:[-+][A-Za-z0-9.-]+)?$")
 ASSET = re.compile(r"(?:update[-_]site).*\.zip$", re.IGNORECASE)
+# Withdrawn after user testing. Keep release assets/history, but never offer these builds
+# through beta/stable/latest again (including prerelease tag variants of the same version).
+WITHDRAWN_VERSIONS = frozenset({"1.5.0", "1.5.1"})
 METADATA = {"p2.index", "content.jar", "content.xml", "content.xml.xz",
             "artifacts.jar", "artifacts.xml", "artifacts.xml.xz"}
+
+
+def is_withdrawn(release: dict) -> bool:
+    match = TAG.fullmatch(release.get("tag_name", ""))
+    return bool(match and match.group(1) in WITHDRAWN_VERSIONS)
 
 
 def request_bytes(url: str, *, token: str | None = None, limit: int = MAX_ARCHIVE) -> bytes:
@@ -157,7 +165,7 @@ def build_site(repository: str, releases: list[dict], output: Path, fetch=reques
     manifest = []
     seen = set()
     for release in sorted(releases, key=lambda r: r.get("tag_name", "")):
-        if release.get("draft") or not release.get("published_at"):
+        if release.get("draft") or not release.get("published_at") or is_withdrawn(release):
             continue
         asset = installer_asset(release)
         if asset is None:
@@ -210,7 +218,11 @@ def main() -> None:
     parser.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY", "petr-toman/CodexIDE"))
     parser.add_argument("--output", type=Path, default=Path("_site"))
     args = parser.parse_args()
-    items = build_site(args.repository, published_releases(args.repository, os.environ.get("GITHUB_TOKEN")), args.output)
+    releases = published_releases(args.repository, os.environ.get("GITHUB_TOKEN"))
+    for release in releases:
+        if is_withdrawn(release):
+            print(f"Skipping withdrawn version: {release['tag_name']}")
+    items = build_site(args.repository, releases, args.output)
     for item in items:
         print(f"Published p2 input: {item['tag']} → {item['version']}")
     print(f"Prepared {len(items)} release repositories in {args.output}")

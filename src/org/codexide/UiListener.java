@@ -176,7 +176,10 @@ final class UiListener implements CodexEventListener {
         asyncExec(new Runnable() {
             @Override
             public void run() {
-                UiListener.this.codexChatComposite.updateThreadStatus(status);
+                final String label = CodexChatComposite.threadStatusLabel(status);
+                if (label != null && !label.isEmpty()) {
+                    UiListener.this.codexChatComposite.postInfo("ℹ Thread status: " + label);
+                }
             }
         });
     }

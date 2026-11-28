@@ -1,27 +1,17 @@
 # Community fork changes
 
+## Rollback to 1.4.3 — 2026-11-28
+
+- Withdraw 1.5.0/1.5.1 after user testing found multiple problems; fully revert their implementation, build/test and documentation changes.
+- Restore the plugin/build source to the tested 1.4.3 commit `104d780` without rewriting Git history.
+- Exclude withdrawn 1.5.0/1.5.1 versions from all update channels, even if their GitHub Releases remain published.
+- Keep the original 1.4.3 release ZIP unchanged. Installed 1.5.x clients require an explicit Eclipse Installation History revert/downgrade.
+- Restart UI work in small, individually tested changes; no replacement redesign is included in this rollback.
+
+
 Both iterations are integrated into `main` through [PR #1](https://github.com/petr-toman/CodexIDE/pull/1)
 and [PR #2](https://github.com/petr-toman/CodexIDE/pull/2). Eclipse testing was reported successful
-by the maintainer on 2026-11-28. The 1.5.0 iteration refreshes the composer and message presentation.
-
-## 1.5.1 — 2026-11-28
-
-- Reveal hidden/unrendered saved Codex docks and activate the moved conversation through Eclipse's part service and compatibility page.
-- Fall back to an existing workbench page when a macOS menu/restore event has no active window.
-- Show a visible warning/error when opening cannot proceed instead of silently returning; retain the detailed Error Log entry.
-- Add real E4 model regression checks for hidden docks and page selection, plus actual chat-surface construction for all four stored access/plan modes.
-- Run actual native chat construction on Linux and macOS CI; keep Windows build/headless coverage.
-
-## 1.5.0 — 2026-11-28
-
-- Introduce a bordered composer with a theme-aware HiDPI paperclip, multiple-file selection, file drop and individually removable attachment chips.
-- Keep images as image input; pass other readable local files as app-server file mentions. Preserve attachment paths through queues, drafts and uncertain-delivery recovery.
-- Grow the wrapped input to a bounded height; keep Send visible in narrow docked views with a responsive model label.
-- Separate labelled access/approval controls; move Logs and goal actions into the More menu.
-- Move connection/usage status to a compact header; show Reconnect when needed and keep routine thread status out of the transcript.
-- Render Markdown code in bounded, scrollable cards with language labels and exact Copy; render tables as native virtual tables with column alignment and TSV copying.
-- Reuse unchanged document widgets during streaming, retaining completed code selections; add parser, attachment/recovery and native SWT presentation checks.
-- Grouped/collapsible tool activity, whole-history virtualization and dedicated ADT editor context remain follow-up work.
+by the maintainer on 2026-11-28. Version 1.4.3 is prepared for the stable and beta channels.
 
 ## 1.4.3 — 2026-11-28
 
