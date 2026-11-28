@@ -5,3 +5,6 @@ bin/
 test-results/
 
 .tycho-consumer-pom.xml
+
+__pycache__/
+_site/

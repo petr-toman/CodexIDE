@@ -77,3 +77,11 @@ SAP tools and paid models are not used by CI. Version 1.4.2 is still a beta.
 
 Conversation virtualization, expandable tool cards, richer Markdown/tables, ADT-specific navigation
 and form elicitation should be separate changes. Form support is not fixed by sandbox permissions.
+
+
+## Release update-site publication
+
+[Publish Eclipse update sites](../.github/workflows/publish-updates.yml) is independent of the Java
+build: it publishes exactly the ZIP attached to each GitHub Release. See [PUBLISHING.md](PUBLISHING.md)
+for one-time Pages setup, channel behavior, verification and the versioned p2 layout.
+Run its standalone regression suite with `python -m unittest discover -s tests/publishing -v`.
