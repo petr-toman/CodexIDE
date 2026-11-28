@@ -212,6 +212,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private boolean threadReady = true;
     private boolean stopWhenTurnStarts;
     private int waitingRequests;
+    private ThreadStatus latestThreadStatus;
     private String restoredIdeContext;
     private final List<SubmissionCard> submissions = new ArrayList<>();
     private final class SubmissionCard {
@@ -232,7 +233,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             history.reflow(false); notifyStateChanged();
         }
     }
-    /** Paperclip icon next to the send button; attaches an image to the next message. */
+    /** Paperclip icon next to the send button; attaches a local file to the next message. */
     private final ToolItem attachButton;
     /** Toolbar containing composer attachment and optional audio actions. */
     private final ToolBar attachBar;
@@ -375,7 +376,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private int lastNonPlanMode = MODE_CODE;
     /** Approval policy selected in the bottom bar (read from the approval-handler thread). */
     private volatile ApprovalPolicy selectedApproval = ApprovalPolicy.ON_REQUEST;
-    /** UI-thread only: absolute paths of images attached to the next message. */
+    /** UI-thread only: local attachment paths. The existing wire/persistence names stay unchanged. */
     private final List<String> attachedImages = new ArrayList<String>();
     /** UI-thread only: one user submission waiting for {@code thread/start}. */
     private String startupPendingMessage;
@@ -731,7 +732,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         final Image attachmentIcon = ConversationTabIcons.paperclipDescriptor().createImage(getDisplay());
         attachButton.setImage(attachmentIcon);
         attachBar.addDisposeListener(event -> attachmentIcon.dispose());
-        attachButton.setToolTipText("Attach an image (or paste one with Ctrl+V)");
+        attachButton.setToolTipText("Attach local files (or paste an image with Ctrl+V)");
         attachButton.setEnabled(false);
         attachButton.addSelectionListener(new SelectionAdapter() {
             @Override
@@ -848,6 +849,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         }
         threadId = thread.id();
         threadReady = true;
+        latestThreadStatus = thread.status();
         fileSearchRoot = thread.cwd();
         renderHistory(historyItems);
         attach();
@@ -1153,6 +1155,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         asyncExec(() -> {
             threadReady = false;
             waitingRequests = 0;
+            latestThreadStatus = null;
             stopWhenTurnStarts = false;
             pauseQueue("connection interrupted");
             for (final SubmissionCard card : submissions) { card.submission.disconnected(); card.refresh(); }
@@ -1188,6 +1191,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                         if (current != session.client() || !session.isConnected()) { return; }
                         reconcileHistory(stored);
                         threadReady = true;
+                        latestThreadStatus = stored == null ? null : stored.status();
                         updateConnectionUi();
                         postInfo("Connection restored. Conversation reloaded; queued messages remain paused.");
                     });
@@ -1217,14 +1221,28 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private void updateConnectionUi() {
         if (connectionLabel == null || connectionLabel.isDisposed()) { return; }
         final CodexUiSession.ConnectionState state = session.connectionState();
+        final boolean threadError = latestThreadStatus != null && "systemError".equals(latestThreadStatus.type());
         connectionLabel.setText(state == CodexUiSession.ConnectionState.CONNECTING ? "Connecting…"
                 : !session.isConnected() ? "Connection interrupted"
-                : !threadReady ? "Connected · conversation needs recovery" : waitingRequests > 0 ? "Waiting for your decision" : "Connected");
+                : !threadReady ? "Connected · conversation needs recovery"
+                : waitingRequests > 0 ? "Connected · waiting for your decision"
+                : threadError ? "Connected · conversation error"
+                : turnInProgress || latestThreadStatus != null && "active".equals(latestThreadStatus.type())
+                        ? "Connected · working" : "Connected · ready");
+        connectionLabel.setForeground(state != CodexUiSession.ConnectionState.CONNECTING
+                && (!session.isConnected() || !threadReady || threadError)
+                ? history.getErrorForeground() : getForeground());
         reconnectButton.setEnabled(state != CodexUiSession.ConnectionState.CONNECTING);
         // Keep the text editable even while disconnected.
         if (threadId != null) { sendButton.setEnabled(session.isConnected() && threadReady && !hasUncertainSubmission()); }
         for (final SubmissionCard card : submissions) { card.refresh(); }
         connectionLabel.getParent().layout();
+    }
+
+    /** UI thread only: runtime status belongs in the persistent indicator, not the transcript. */
+    void updateThreadStatusOnUi(final ThreadStatus status) {
+        latestThreadStatus = status;
+        updateConnectionUi();
     }
 
     private boolean hasUncertainSubmission() {
@@ -2236,15 +2254,15 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     }
 
     // ------------------------------------------------------------------
-    // Image attachments
+    // Local file attachments (existing localImage wire representation)
     // ------------------------------------------------------------------
 
-    /** UI thread only: prompts for an image file and attaches it to the next message. */
+    /** UI thread only: prompts for a local file and attaches it to the next message. */
     private void chooseImage() {
         final FileDialog dialog = new FileDialog(getShell(), SWT.OPEN);
-        dialog.setText("Attach an image");
-        dialog.setFilterExtensions(new String[] { "*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp", "*.*" });
-        dialog.setFilterNames(new String[] { "Images", "All files" });
+        dialog.setText("Attach a local file");
+        dialog.setFilterExtensions(new String[] { "*", "*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp" });
+        dialog.setFilterNames(new String[] { "All files", "Images" });
         final String path = dialog.open();
         if (path != null) {
             attachedImages.add(path);
@@ -2283,7 +2301,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     /** UI thread only: shows/hides the attachments band. */
     private void refreshAttachments() {
         final boolean any = !attachedImages.isEmpty();
-        attachmentsLabel.setText(any ? "📎 " + attachedImages.size() + " image(s) attached : will be sent with the next message  (double-click to clear)" : "");
+        attachmentsLabel.setText(any ? "📎 " + attachedImages.size() + " file(s) attached · local files for the next message (double-click to clear)" : "");
+        attachmentsLabel.setToolTipText(any ? String.join("\n", attachedImages) : null);
         final GridData data = (GridData) attachmentsLabel.getLayoutData();
         data.exclude = !any;
         attachmentsLabel.setVisible(any);
@@ -2808,7 +2827,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             queuePanel.setPaused(true, "connection not ready");
             return;
         }
-        final String bubbleText = message.isEmpty() ? "📎 (image)" : message;
+        final String bubbleText = message.isEmpty() ? "📎 (attachment)" : message;
         removeStartupPreview();
         pendingUserBubble = history.addBubble(ChatBubble.Kind.USER, bubbleText, true);
         showExecutePlanBar(false);
@@ -3052,6 +3071,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     void setTurnInProgressOnUi(final boolean inProgress) {
         if (inProgress && (!session.isConnected() || !threadReady)) { return; }
         turnInProgress = inProgress;
+        // A completed turn is authoritative even if an idle notification is delayed.
+        if (!inProgress) { latestThreadStatus = null; }
         if (!inProgress) { stopWhenTurnStarts = false; }
         if (inProgress) {
             // Both diff sources restart with the turn; the tab keeps showing the previous
@@ -3071,6 +3092,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                 input.setFocus();
             }
         }
+        updateConnectionUi();
     }
 
     // ------------------------------------------------------------------

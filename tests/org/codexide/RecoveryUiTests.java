@@ -32,8 +32,10 @@ public final class RecoveryUiTests {
             RegressionTests.require(delivery.edit.getEnabled()&&!delivery.check.getEnabled(),"disconnected uncertain message stays editable but history is offline");
             delivery.refresh(OutgoingSubmission.State.UNKNOWN,true);
             RegressionTests.require(delivery.check.getEnabled(),"connected uncertain submission offers history check");
+            RegressionTests.require(delivery.edit.getVisible() && delivery.check.getVisible(), "uncertain delivery keeps its recovery controls visible");
             delivery.refresh(OutgoingSubmission.State.ACCEPTED,true);
             RegressionTests.require(!delivery.edit.getEnabled(),"accepted task has no resend action");
+            RegressionTests.require(!delivery.edit.getVisible() && !delivery.check.getVisible(), "accepted message uses a compact status without disabled recovery buttons");
             delivery.dispose(); shell.open();
             session.registerChat("thread1",new RecoveryTests.StubChat(){
                 @Override public Shell approvalShell(){return shell;}

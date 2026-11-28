@@ -63,7 +63,7 @@ final class QueuedMessage {
             preview = preview.substring(0, PREVIEW_LENGTH).trim() + "…";
         }
         if (preview.isEmpty()) {
-            preview = "(image only)";
+            preview = "(attachments only)";
         }
         return images.isEmpty() ? preview : preview + "   📎" + images.size();
     }

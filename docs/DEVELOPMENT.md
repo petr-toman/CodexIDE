@@ -13,7 +13,7 @@ bash scripts/test.sh
 xvfb-run -a bash scripts/test.sh --ui
 ```
 
-Output: `repository/target/codexide-update-site-1.4.4-SNAPSHOT.zip` (Eclipse p2 archive).
+Output: `repository/target/codexide-update-site-1.4.5-SNAPSHOT.zip` (Eclipse p2 archive).
 CI builds and tests on Linux (including native SWT), plus core/process smoke tests on macOS and Windows. Linux attaches this ZIP. No API/SAP credentials are required for tests.
 For PDE, import the root as an Existing Project into Workspace and run an Eclipse Application
 against a separate test workspace. Manifest, plugin.xml, .project and .classpath are included.
@@ -75,7 +75,7 @@ SAP tools and paid models are not used by CI. The 1.4.3 release adds preferences
 
 ## Follow-up work
 
-Conversation virtualization, expandable tool cards, richer Markdown/tables, ADT-specific navigation
+Conversation virtualization, richer Markdown/tables, ADT-specific navigation
 and form elicitation should be separate changes. Form support is not fixed by sandbox permissions.
 
 
@@ -86,12 +86,19 @@ build: it publishes exactly the ZIP attached to each GitHub Release. See [PUBLIS
 for one-time Pages setup, channel behavior, verification and the versioned p2 layout.
 Run its standalone regression suite with `python -m unittest discover -s tests/publishing -v`.
 
-## Attachment request regression (1.4.4 candidate)
+## Attachment request regression (1.4.4 / 1.4.5)
 
 `AttachmentRequestUiTests` runs in the native Linux suite with an isolated in-memory preference
 store and fake app-server. It constructs the actual chat, supplies the image state normally
 populated by the unchanged chooser, clicks Send/queue and inspects received JSON-RPC messages.
 It checks `localImage` path fidelity (including spaces) in `turn/start`, `turn/steer` and an
-image-only queued turn; clearing the composer must not clear the outgoing snapshot.
-This verifies GUI-to-app-server request transmission. It does not claim that a real model read
-an image or general document: check that separately in the user's Eclipse before releasing.
+attachment-only queued turn; clearing the composer must not clear the outgoing snapshot.
+The 1.4.5 extension verifies multiple CSV/PDF local paths, unchanged `localImage` encoding,
+attachment wording/draft restoration and persistent status updates that do not grow history.
+This verifies GUI-to-app-server transmission, not document interpretation by a paid model.
+The maintainer reported real-model image/CSV/PDF success in 1.4.4; verify 1.4.5 in Eclipse too.
+
+`ChatUiTests` covers collapsed streamed details, individual disclosure with Logs off, global Logs,
+bounded previews, full command descriptions, visible failed summaries, scroll-follow and
+light/dark palette ownership. `RecoveryUiTests` keeps uncertain-delivery controls available
+while accepted rows hide disabled actions. No production dock/view lifecycle files changed.

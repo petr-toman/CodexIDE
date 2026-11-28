@@ -11,6 +11,9 @@ import java.util.function.BooleanSupplier;
 import org.codexide.audio.AudioTranscriptionPreferences;
 import org.codexide.json.JSONArray;
 import org.codexide.json.JSONObject;
+import org.codexide.codex.model.ThreadStatus;
+import org.codexide.codex.model.ThreadItem;
+import org.codexide.codex.model.CodexThread;
 import org.eclipse.jface.preference.PreferenceStore;
 import org.eclipse.jface.util.IPropertyChangeListener;
 import org.eclipse.swt.SWT;
@@ -63,12 +66,17 @@ public final class AttachmentRequestUiTests {
         return found[0];
     }
     private static void hasImage(final JSONObject request, final Path image, final boolean imageOnly) {
+        hasAttachments(request, List.of(image), imageOnly);
+    }
+    private static void hasAttachments(final JSONObject request, final List<Path> paths, final boolean filesOnly) {
         final JSONArray items = request.optJSONObject("params").optJSONArray("input");
-        RegressionTests.require(items != null && items.size() == (imageOnly ? 1 : 2), "attachment and text are present on the wire");
-        final JSONObject first = items.optJSONObject(0);
-        RegressionTests.require("localImage".equals(first.optString("type", ""))
-                && image.toString().equals(first.optString("path", "")), "localImage carries the exact selected path");
-        if (!imageOnly) { RegressionTests.require("text".equals(items.optJSONObject(1).optString("type", "")), "prompt accompanies the image"); }
+        RegressionTests.require(items != null && items.size() == paths.size() + (filesOnly ? 0 : 1), "attachments and text are present on the wire");
+        for (int i = 0; i < paths.size(); i++) {
+            final JSONObject file = items.optJSONObject(i);
+            RegressionTests.require("localImage".equals(file.optString("type", ""))
+                    && paths.get(i).toString().equals(file.optString("path", "")), "localImage keeps the existing exact local path for every file type");
+        }
+        if (!filesOnly) { RegressionTests.require("text".equals(items.optJSONObject(paths.size()).optString("type", "")), "prompt accompanies the files"); }
     }
     @SuppressWarnings("unchecked")
     public static void main(final String[] args) throws Exception {
@@ -98,12 +106,28 @@ public final class AttachmentRequestUiTests {
             final ToolItem attach = (ToolItem) field(chat, "attachButton");
             final Image icon = attach.getImage();
             RegressionTests.require(icon != null && !icon.isDisposed() && attach.getText().isEmpty(), "paperclip replaces plus without replacing its action");
-            RegressionTests.require(attach.getToolTipText().contains("image"), "existing image-only capability remains explicit");
+            RegressionTests.require(attach.getToolTipText().startsWith("Attach local files"), "paperclip describes local files rather than image-only input");
             final List<String> attached = (List<String>) field(chat, "attachedImages");
             final byte[] png = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ9kAAAAASUVORK5CYII=");
             final Path first = Files.write(dir.resolve("first image.png"), png);
             final Path second = Files.write(dir.resolve("second image.png"), png);
+            final Path csv = Files.writeString(dir.resolve("příloha with spaces.csv"), "contract,amount\n123,1250\n");
+            final Path pdf = Files.writeString(dir.resolve("sample document.pdf"), "%PDF-1.4\n%%EOF\n");
             shell.open(); shell.layout(true, true);
+
+            final Label status = (Label) field(chat, "connectionLabel");
+            final int historyCount = chat.history.getContent().getChildren().length;
+            final UiListener listener = new UiListener(chat, session.client());
+            for (int i = 0; i < 30; i++) {
+                listener.onThreadStatusChanged(chat.threadId, ThreadStatus.fromJson(new JSONObject("{\"type\":\"active\"}")));
+                listener.onThreadStatusChanged(chat.threadId, ThreadStatus.fromJson(new JSONObject("{\"type\":\"idle\"}")));
+            }
+            pump(display, () -> status.getText().equals("Connected · ready"));
+            while (display.readAndDispatch()) { }
+            RegressionTests.require(chat.history.getContent().getChildren().length == historyCount, "thread status updates a persistent indicator without growing the transcript");
+            chat.updateThreadStatusOnUi(ThreadStatus.fromJson(new JSONObject("{\"type\":\"systemError\"}")));
+            RegressionTests.require(status.getText().contains("conversation error"), "thread error remains visible in the indicator");
+            chat.updateThreadStatusOnUi(ThreadStatus.fromJson(new JSONObject("{\"type\":\"idle\"}")));
 
             // This is the state populated by the existing file chooser / clipboard path.
             attached.add(first.toString()); invoke(chat, "refreshAttachments"); input.setText("Describe the image");
@@ -115,16 +139,41 @@ public final class AttachmentRequestUiTests {
             attached.add(second.toString()); invoke(chat, "refreshAttachments"); input.setText("Check this second image");
             send.notifyListeners(SWT.Selection, new Event());
             hasImage(request(display, server, "turn/steer"), second, false);
+            pump(display, send::getEnabled);
             hasImage(start, first, false);
 
-            // Queue an image-only message while the turn is running, then let it drain.
-            attached.add(first.toString()); invoke(chat, "refreshAttachments"); input.setText("");
+            // Local CSV/PDF files use the unchanged transport, including multiple queued files.
+            attached.add(csv.toString()); attached.add(pdf.toString());
+            invoke(chat, "refreshAttachments"); input.setText("");
+            final Label filesLabel = (Label) field(chat, "attachmentsLabel");
+            RegressionTests.require(filesLabel.getText().contains("2 file(s)") && !filesLabel.getText().contains("image(s)"), "attachment band uses general file wording");
+            RegressionTests.require(filesLabel.getToolTipText().contains(csv.toString()) && filesLabel.getToolTipText().contains(pdf.toString()), "local paths remain inspectable");
+            final JSONObject saved = chat.snapshotState();
+            final Composite restoredParent = new Composite(shell, SWT.NONE);
+            restoredParent.setLayout(new FillLayout());
+            final CodexChatComposite restored = new CodexChatComposite(restoredParent, session);
+            restored.bindThread(CodexThread.fromJson(new JSONObject("{\"id\":\"restored-thread\",\"status\":{\"type\":\"idle\"}}")), List.of(
+                    ThreadItem.fromJson(new JSONObject("{\"id\":\"old-question\",\"type\":\"userMessage\",\"content\":[{\"type\":\"text\",\"text\":\"Earlier question\"}]}")),
+                    ThreadItem.fromJson(new JSONObject("{\"id\":\"old-command\",\"type\":\"commandExecution\",\"command\":\"echo old\",\"aggregatedOutput\":\"old output\",\"status\":\"completed\"}")),
+                    ThreadItem.fromJson(new JSONObject("{\"id\":\"old-answer\",\"type\":\"agentMessage\",\"text\":\"**Earlier answer**\"}"))));
+            restored.restoreChoices(saved);
+            RegressionTests.require(((List<String>) field(restored, "attachedImages")).equals(List.of(csv.toString(), pdf.toString())), "a recreated chat restores both local file paths from the existing draft format");
+            RegressionTests.require(((Label) field(restored, "attachmentsLabel")).getText().contains("2 file(s)"), "restored draft renders general attachment wording");
+            RegressionTests.require(restored.history.getContent().getChildren().length >= 3, "existing conversation renders its messages and collapsed command history");
+            restoredParent.dispose();
             final Event queued = new Event(); queued.stateMask = SWT.MOD1;
             send.notifyListeners(SWT.Selection, queued);
             chat.setTurnInProgressOnUi(false);
-            hasImage(request(display, server, "turn/start"), first, true);
+            hasAttachments(request(display, server, "turn/start"), List.of(csv, pdf), true);
+            RegressionTests.require(status.getText().equals("Connected · working"), "starting the queued turn updates the persistent indicator");
+            chat.onWaitingForUser(true);
+            pump(display, () -> status.getText().contains("waiting for your decision"));
+            chat.onWaitingForUser(false);
+            pump(display, () -> status.getText().equals("Connected · working"));
+            chat.setTurnInProgressOnUi(false);
+            RegressionTests.require(status.getText().equals("Connected · ready"), "turn completion clears the busy state");
             shell.dispose(); RegressionTests.require(icon.isDisposed(), "view owns and releases the icon");
-            System.out.println("PASS: actual chat sends image input in turn/start, turn/steer and queued image-only requests");
+            System.out.println("PASS: chat construction, persistent status and unchanged local image/CSV/PDF requests in start, steer and queue");
         } finally {
             if (!shell.isDisposed()) { shell.dispose(); }
             session.close(); server.close(); singleton.set(null, previous); PlanStepIcons.dispose(); display.dispose();

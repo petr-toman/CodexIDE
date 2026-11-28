@@ -10,6 +10,7 @@ import org.eclipse.swt.events.ControlEvent;
 import org.eclipse.swt.events.DisposeEvent;
 import org.eclipse.swt.events.DisposeListener;
 import org.eclipse.swt.graphics.Color;
+import org.eclipse.swt.graphics.RGB;
 import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
@@ -22,10 +23,8 @@ import org.eclipse.swt.widgets.Control;
  * newest entry.
  *
  * <p>
- * The panel holds the six theme colors used by every {@link ChatBubble} it creates (see the
- * constructor parameters). Bubbles read these back through the panel reference they are handed. The
- * colors are supplied by the host and are expected to be shared/theme colors (e.g. SWT system
- * colors mapped onto the active Eclipse theme); the panel does not own or dispose them.
+ * The panel shares host-supplied theme colors and owns the derived tints used by its bubbles.
+ * Only those derived colors and its fonts are disposed with the panel.
  */
 final class ChatHistoryPanel extends Composite {
 
@@ -39,6 +38,12 @@ final class ChatHistoryPanel extends Composite {
     private final Color userForeground;
     private final Color codeBackground;
     private final Color codeForeground;
+    private final List<Color> ownedColors = new ArrayList<>();
+    private final Color accentForeground;
+    private final Color infoBackground;
+    private final Color infoForeground;
+    private final Color errorBackground;
+    private final Color errorForeground;
 
     /** Coalesced reflows requested by streamed appends run at most every this many ms. */
     private static final int REFLOW_THROTTLE_MS = 100;
@@ -56,8 +61,8 @@ final class ChatHistoryPanel extends Composite {
     /**
      * @param defaultBackground page background behind agent messages (white in a light theme)
      * @param defaultForeground default text color, used for agent messages (black in a light theme)
-     * @param userBackground background of user bubbles (light gray in a light theme)
-     * @param userForeground text color inside user bubbles (black in a light theme)
+     * @param userBackground legacy bubble color (the current tint is derived from the page)
+     * @param userForeground legacy bubble color (current message text uses the page foreground)
      * @param codeBackground background behind inline/fenced code (white in a light theme)
      * @param codeForeground text color of inline/fenced code (black in a light theme)
      */
@@ -67,10 +72,18 @@ final class ChatHistoryPanel extends Composite {
         setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
         this.defaultBackground = defaultBackground;
         this.defaultForeground = defaultForeground;
-        this.userBackground = userBackground;
-        this.userForeground = userForeground;
-        this.codeBackground = codeBackground;
+        // Tint the supplied theme colors rather than hard-coding a light palette. Keep text
+        // close to the page foreground so the same distinction remains readable in dark themes.
+        final Color selection = getDisplay().getSystemColor(SWT.COLOR_LIST_SELECTION);
+        this.userBackground = blend(defaultBackground, selection, 9);
+        this.userForeground = defaultForeground;
+        this.codeBackground = blend(codeBackground, codeForeground, 5);
         this.codeForeground = codeForeground;
+        accentForeground = blend(defaultForeground, selection, 35);
+        infoBackground = blend(defaultBackground, defaultForeground, 4);
+        infoForeground = blend(defaultForeground, defaultBackground, 25);
+        errorBackground = blend(defaultBackground, getDisplay().getSystemColor(SWT.COLOR_RED), 7);
+        errorForeground = blend(defaultForeground, getDisplay().getSystemColor(SWT.COLOR_RED), 45);
         setLayout(new FillLayout());
 
         fonts = new BubbleFonts(getDisplay(), getFont());
@@ -78,6 +91,7 @@ final class ChatHistoryPanel extends Composite {
             @Override
             public void widgetDisposed(final DisposeEvent event) {
                 fonts.dispose();
+                for (final Color color : ownedColors) { color.dispose(); }
             }
         });
 
@@ -168,6 +182,22 @@ final class ChatHistoryPanel extends Composite {
 
     public Color getCodeForeground() {
         return codeForeground;
+    }
+
+    Color getAccentForeground() { return accentForeground; }
+    Color getInfoBackground() { return infoBackground; }
+    Color getInfoForeground() { return infoForeground; }
+    Color getErrorBackground() { return errorBackground; }
+    Color getErrorForeground() { return errorForeground; }
+
+    private Color blend(final Color base, final Color tint, final int percent) {
+        final RGB a = base.getRGB(), b = tint.getRGB();
+        final Color color = new Color(getDisplay(),
+                (a.red * (100 - percent) + b.red * percent) / 100,
+                (a.green * (100 - percent) + b.green * percent) / 100,
+                (a.blue * (100 - percent) + b.blue * percent) / 100);
+        ownedColors.add(color);
+        return color;
     }
 
     /**

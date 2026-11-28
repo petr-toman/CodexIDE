@@ -1,11 +1,15 @@
 # Další iterace CodexIDE
 
-## Aktuální rozhodnutí: návrat na 1.4.3
+## Aktuální iterace: 1.4.5
 
-Iterace 1.5.0 a 1.5.1 byly z `main` kompletně vráceny. Následující práce začíná z ověřené
-1.4.3 po jednotlivých malých změnách. První kandidát je pouze výměna ikony `+` za sponku;
-změny layoutu, vykreslování a práce s přílohami budou samostatné kroky. Před každým vydáním
-ověřit otevření nové i existující konverzace v uživatelově Eclipse na macOS.
+Verze 1.5.0 a 1.5.1 byly vráceny a zůstávají stažené. Na ověřenou 1.4.3 navázala 1.4.4
+pouze se sponkou; uživatel potvrdil funkční konverzaci i skutečné rozpoznání obrázku.
+Dále oznámil úspěšné předání CSV/PDF stejnou lokální cestou.
+
+Dohodnutá 1.4.5 spojuje pouze obecné označení lokálních příloh a decentní vzhled konverzace:
+odlišení otázek/odpovědí, sbalitelné technické detaily, zvýrazněné chyby a jeden stavový ukazatel.
+Formát příloh a životní cyklus oken zůstávají zachované. Před publikací ověřit novou i existující
+konverzaci v uživatelově Eclipse.
 
 Níže uvedené větší integrace jsou návrhy pro pozdější samostatné iterace.
 
@@ -49,4 +53,12 @@ zachovat.
 Uživatel viděl soubory v GUI, ale Codex/model jejich obsah nedostal. Další změnu příloh proto
 ověřit od výběru v UI přes skutečný app-server request až po rozpoznání obsahu modelem.
 Pouhá přítomnost názvu/odkazu `mention` není důkazem předání obsahu dokumentu.
-Kandidát 1.4.4 zachovává obrázkové přílohy 1.4.3; obecné dokumenty řešit odděleně.
+Verze 1.4.4 zachovala původní předávání přes `localImage`. Po reálném ověření obrázku, CSV a PDF
+uživatel požaduje jen změnu označení na lokální přílohy, bez nového upload protokolu či drag-and-drop.
+Podpora konkrétního formátu závisí i na CLI/modelu; automatické testy ověřují přesné odeslané cesty.
+
+## Konfigurace Codex CLI (další samostatná iterace)
+
+Rozšířit existující čtení/zápis konfigurace o účinné hodnoty a jejich původ, uživatelský/projektový
+rozsah, základní volby a nastavení MCP. Nejprve přehled a diagnostika, později editace skutečného
+`config.toml` se zachováním ostatních voleb; načítání/ukládání nesmí blokovat UI.

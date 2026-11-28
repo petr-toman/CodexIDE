@@ -13,12 +13,18 @@ final class SubmissionStatusPanel extends Composite {
     final Button edit, check;
     SubmissionStatusPanel(final Composite parent, final Runnable onCheck, final Runnable onEdit) {
         super(parent, SWT.NONE);
-        setLayout(new GridLayout(3, false));
+        setBackground(parent.getBackground());
+        final GridLayout layout = new GridLayout(3, false);
+        layout.marginWidth = 10; layout.marginHeight = 1;
+        setLayout(layout);
         status = new Label(this, SWT.WRAP);
+        status.setBackground(parent.getBackground());
         status.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
         check = new Button(this, SWT.PUSH); check.setText("Check history");
+        check.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
         check.addListener(SWT.Selection, event -> onCheck.run());
         edit = new Button(this, SWT.PUSH); edit.setText("Edit as draft");
+        edit.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
         edit.addListener(SWT.Selection, event -> onEdit.run());
     }
     void refresh(final OutgoingSubmission.State state, final boolean ready) {
@@ -30,5 +36,12 @@ final class SubmissionStatusPanel extends Composite {
         });
         edit.setEnabled(state == OutgoingSubmission.State.FAILED || state == OutgoingSubmission.State.UNKNOWN);
         check.setEnabled(state == OutgoingSubmission.State.UNKNOWN && ready);
+        // Keep recovery available where it matters, without two disabled buttons on every
+        // successfully delivered message. No delivery state or retry behavior changes.
+        check.setVisible(state == OutgoingSubmission.State.UNKNOWN);
+        ((GridData) check.getLayoutData()).exclude = !check.getVisible();
+        edit.setVisible(edit.getEnabled());
+        ((GridData) edit.getLayoutData()).exclude = !edit.getVisible();
+        layout(true, true);
     }
 }

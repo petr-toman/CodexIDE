@@ -1,7 +1,7 @@
 <h1 align="center">CODEXIDE</h1>
 
-> **Stable baseline: 1.4.3. Current candidate on main: 1.4.4 (paperclip only).**
-> Versions 1.5.0 and 1.5.1 are withdrawn. The candidate must be checked in Eclipse before publication.
+> **User-tested baseline: 1.4.4. Current candidate on main: 1.4.5.**
+> Versions 1.5.0 and 1.5.1 are withdrawn. 1.4.5 adds local-file wording and restrained conversation styling; check it in Eclipse before publication.
 > The 1.5.x UI changes have been reverted from `main` after user testing. The beta/stable/latest
 > channels exclude those versions. If already installed, use Eclipse **Installation Details →
 > Installation History → Revert** to return to a configuration with 1.4.3; Check for Updates
@@ -218,7 +218,7 @@ or retrieve a build artifact:
 1. Open [Build and regression tests](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    and select a successful run for **main**. Download **CodexIDE-update-site** under Artifacts
    (GitHub sign-in may be required).
-2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.4-SNAPSHOT.zip`.
+2. Extract the outer GitHub artifact ZIP. Inside is `codexide-update-site-1.4.5-SNAPSHOT.zip`.
    If you already have a standalone update-site ZIP, use it directly.
 3. In Eclipse select **Help → Install New Software… → Add… → Archive…** and choose the
    **inner update-site ZIP**. Select **CodexIDE Community Fork**, complete installation and restart.
@@ -248,6 +248,23 @@ Manual Archive installation remains available as an alternative.
   no match does not prove non-delivery. **Edit as draft** restores text, attachment paths and the
   original IDE context without overwriting an existing draft; sending is a separate action.
 - **Logs** toggles bounded, sanitized command-output previews. Errors and approvals stay visible.
+
+### Local attachments and conversation appearance (1.4.5 candidate)
+
+- The paperclip selects **local files**; All files is the default filter. Add several files before
+  sending. Hover the attachment count to inspect their paths; double-click it to clear them.
+- Transport stays identical to 1.4.4: local paths use the existing `localImage` input. The maintainer
+  reported successful image, CSV and PDF use in their CLI/model setup. This is not a new uploader,
+  file converter or a guarantee that every format is supported by every CLI/model version.
+- User messages have a subtle theme-derived tint; answers keep the existing Markdown renderer.
+- Technical summaries are collapsed by default. Use the disclosure arrow for the full description
+  and available output. **Logs** expands/collapses command details globally; individual details
+  can also be opened. Failed operations remain highlighted even while collapsed.
+- Connection, working and waiting states update one persistent indicator instead of adding
+  repeated Thread status entries. Successful delivery uses a compact line; uncertain/failed
+  submissions retain the existing recovery actions.
+- This iteration does not change view docking, new-conversation creation, MCP configuration,
+  permissions, submission encoding or retry behavior.
 
 ### Validation and current limits
 

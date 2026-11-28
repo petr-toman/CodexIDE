@@ -1,4 +1,4 @@
-# CodexIDE Community Fork — instalace a provoz (1.4.3)
+# CodexIDE Community Fork — instalace a provoz (1.4.5 kandidát)
 
 Fork vychází z openconcerto/CodexIDE. Používá původní Java/SWT rozhraní a stejný Codex app-server.
 Nepřidává další AI server ani nemění přihlášení k Codex CLI.
@@ -6,7 +6,7 @@ Nepřidává další AI server ani nemění přihlášení k Codex CLI.
 ## Návrat z 1.5.0 / 1.5.1 na 1.4.3
 
 Verze 1.5.0 a 1.5.1 byly po uživatelském testování staženy z aktualizačních kanálů.
-`main` je zpět na zdrojovém kódu 1.4.3; původní instalační ZIP se nepřestavuje ani nepřepisuje.
+Zdrojový kód byl vrácen na 1.4.3; navazující malé iterace 1.4.4 a 1.4.5 vycházejí z tohoto základu. Původní ZIP se nepřepisuje.
 
 1. Otevřete **About Eclipse IDE → Installation Details → Installation History**.
    Na macOS bývá About v nabídce Eclipse; ve Windows v Help.
@@ -19,14 +19,22 @@ Verze 1.5.0 a 1.5.1 byly po uživatelském testování staženy z aktualizační
 Samotné **Check for Updates** nainstalovanou 1.5.x automaticky nesníží na 1.4.3.
 Ponechte zapnutý příslušný update kanál; stažené verze se z něj již nenabízejí.
 
-## Kandidát 1.4.4: pouze sponka
+## Kandidát 1.4.5: lokální přílohy a přehlednější konverzace
 
-Sestavení 1.4.4 vychází z 1.4.3 a mění pouze ikonu přiložení obrázku z `+` na sponku.
-Nejprve jej nainstalujte přes **Install New Software → Add → Archive** a ověřte novou i starší
-konverzaci. Přiložte PNG/JPG a požádejte model o popis viditelného obsahu obrázku; tento test
-potvrzuje víc než pouhý výskyt přílohy v GUI. Základní podpora příloh je stále obrázková.
-Obecné PDF/ABAP/XML přílohy budou samostatná iterace s ověřením skutečného obsahu pro model.
-Veřejné update kanály zůstávají na 1.4.3 do výslovného publikování nového releasu.
+Verzi 1.4.4 se sponkou uživatel úspěšně ověřil, včetně rozpoznání obrázku modelem;
+později potvrdil také CSV a PDF. V 1.4.5 zůstává předání lokálních cest stejné (`localImage`).
+Plugin používá označení **přílohy / lokální soubory** a při výběru nabízí všechny soubory.
+Více příloh lze přidat před odesláním; jejich cesty jsou v nápovědě nad počtem příloh.
+Nejde o nový převodník dokumentů ani záruku podpory libovolného formátu každým modelem.
+
+Otázky mají jemné podbarvení, odpovědi stávající Markdown a technické události sbalitelný detail.
+Šipka rozbalí úplný popis a dostupný výstup; **Logs** dál ovládá výstupy příkazů globálně.
+Chyby jsou zvýrazněné i ve sbaleném stavu. Stav připojení/práce/čekání je v jednom ukazateli
+nad vstupem. Přijaté zprávy nemají zbytečná neaktivní tlačítka; zotavení po chybě zůstává dostupné.
+
+Před publikací nainstalujte ZIP přes **Install New Software → Add → Archive**, restartujte
+Eclipse a ověřte otevření nové i starší konverzace, odpověď s přílohami a rozbalení detailů.
+Vydání 1.4.5 nemění dokování, vznik konverzací, nastavení MCP ani formát odesílaných příloh.
 
 ## Aktuální stav
 
@@ -54,9 +62,8 @@ Další verze se nabídnou přes **Help → Check for Updates**. Automatické ko
 lze nastavit v **Install/Update → Automatic Updates**. Adresu je možné přidat i po instalaci ze ZIPu.
 
 Beta kanál obsahuje veřejně vydané beta i stabilní verze. Adresy `/updates/stable/` a
-`/updates/latest/` poskytují pouze stabilní vydání a do prvního takového vydání budou prázdné.
-GitHub Pages jsou zapnuté. Vydání `v1.4.3` publikujte bez příznaku pre-release; po úspěšném
-nasazení se stejný balíček objeví v obou kanálech. Postup popisuje [PUBLISHING.md](PUBLISHING.md).
+`/updates/latest/` poskytují pouze stabilní vydání. Vydání `v1.4.5` publikujte po ověření
+bez příznaku pre-release; po úspěšném nasazení se stejný balíček objeví v obou kanálech. Postup popisuje [PUBLISHING.md](PUBLISHING.md).
 
 ## Instalace ZIP
 
@@ -66,7 +73,7 @@ Případně lze použít artefakt sestavení:
 1. Na [GitHub Actions](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    otevřete úspěšný běh větve **main** a stáhněte artefakt **CodexIDE-update-site**.
    Stažení může vyžadovat přihlášení ke GitHubu. Rozbalte vnější ZIP: uvnitř je instalační
-   `codexide-update-site-1.4.4-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
+   `codexide-update-site-1.4.5-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
 2. Eclipse → **Help → Install New Software… → Add… → Archive…** a vyberte ZIP update site.
 3. Zvolte **CodexIDE Community Fork**, potvrďte instalaci a restartujte Eclipse.
 4. Pokud již nainstalovaný upstream blokuje aktualizaci, odinstalujte pouze CodexIDE v
@@ -150,6 +157,6 @@ Jde o aktualizaci stávajícího pluginu. Po instalaci Eclipse restartuj.
   použij Reconnect. Před potvrzením zahájení se Stop provede po obdržení ID úkolu.
 - Po výpadku zůstává fronta pozastavená až do **Resume**. Výstupy přerušeného úkolu zkontroluj.
 
-Tato verze řeší zotavení. Rozšířený ADT kontext, MCP formuláře a diagnostika jsou plánované
+Zotavení z předchozí verze zůstává zachované. Rozšířený ADT kontext, MCP formuláře a diagnostika jsou plánované
 samostatně. Plan chrání lokální soubory sandboxem; oprávnění k SAP MCP je třeba nastavovat
 samostatně. Přímou práci se SAPem a úplný restart Eclipse ověř v testovacím workspace.
