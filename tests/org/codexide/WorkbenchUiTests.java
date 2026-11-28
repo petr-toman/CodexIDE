@@ -256,6 +256,9 @@ public final class WorkbenchUiTests implements IApplication {
         final ConversationView view = (ConversationView) page.getActivePart();
         final CodexChatComposite chat = (CodexChatComposite) field(view, "chat");
         final CodexConnectionAction action = chat.connectionAction();
+        final org.eclipse.swt.widgets.Label hint = (org.eclipse.swt.widgets.Label) field(chat, "modeHint");
+        RegressionTests.require(Boolean.TRUE.equals(hint.getData("org.eclipse.e4.ui.css.disabled"))
+                && hint.getForeground().equals(chat.history.getInfoForeground()), "Eclipse CSS preserves the quiet mode hint tint");
         RegressionTests.require(field(chat, "connectionLabel") == null && field(chat, "reconnectButton") == null,
                 "Eclipse chat has no redundant connection strip or Reconnect button");
         RegressionTests.require(view.getViewSite().getActionBars().getToolBarManager().find(CodexConnectionAction.ID) != null,

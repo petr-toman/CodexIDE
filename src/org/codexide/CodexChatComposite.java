@@ -570,6 +570,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         });
 
         modeHint = new Label(inputArea, SWT.WRAP);
+        modeHint.setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
         modeHint.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
         modeHint.setForeground(history.getInfoForeground());
 
