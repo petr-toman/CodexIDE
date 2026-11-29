@@ -76,7 +76,7 @@ public final class PerformanceUiTests {
 
                         int widgets = chat.history.getContent().getChildren().length;
                         check(widgets <= 164, "native transcript remains bounded during restore: " + widgets);
-                        check(((List<?>) field(chat, "olderTranscript")).size() == 390, "older messages remain available separately");
+                        check(((List<?>) field(chat, "olderTranscript")).size() == 502, "older messages remain available separately");
 
                         final String longAnswer = ("WRITE 'example'.\n").repeat(8_000);
                         chat.handleItemStarted(answer("live", ""));
@@ -109,6 +109,7 @@ public final class PerformanceUiTests {
                                 "large diff is restricted to a plain preview");
                         if (chatIndex == 0) {
                             verifyFileReferences(chat);
+                            verifyScrolling(display);
                             verifyMcpDiagnostics(display, shell, session, server);
                         }
                         while (display.readAndDispatch()) { }
@@ -124,6 +125,51 @@ public final class PerformanceUiTests {
         } finally {
             singleton.set(null, oldPlugin);
             display.dispose();
+        }
+    }
+
+    private static void verifyScrolling(final Display display) throws Exception {
+        final Shell shell = new Shell(display);
+        try {
+            shell.setLayout(new FillLayout());
+            shell.setSize(570, 340);
+            final var bg = display.getSystemColor(SWT.COLOR_LIST_BACKGROUND);
+            final var fg = display.getSystemColor(SWT.COLOR_LIST_FOREGROUND);
+            final var history = new ChatHistoryPanel(shell, bg, fg, bg, fg, bg, fg);
+            history.showLoadingStatus("Loading conversation…");
+            shell.open();
+            history.showLoadingStatus(null);
+            final String response = "WRITE 'example ABAP line'.\n".repeat(700);
+            final ChatBubble restored = history.addBubble(ChatBubble.Kind.AGENT, response, false);
+            final var body = (org.eclipse.swt.custom.StyledText) field(restored, "textWidget");
+            final var scroller = (org.eclipse.swt.custom.ScrolledComposite) field(history, "scroller");
+            history.reflowSoon(null, true);
+            pump(display, () -> scroller.getOrigin().y > 500);
+            check(body.getVerticalBar() == null, "the restored message body does not intercept scrolling");
+            final int bottom = scroller.getOrigin().y;
+            final Event wheel = new Event();
+            wheel.count = 4;
+            body.notifyListeners(SWT.MouseVerticalWheel, wheel);
+            final int reviewed = scroller.getOrigin().y;
+            check(reviewed < bottom, "wheel over a restored response scrolls the transcript");
+
+            final ChatBubble live = history.addBubble(ChatBubble.Kind.AGENT, "", false);
+            live.appendText(response);
+            history.reflowSoon(null, true);
+            pump(display, () -> scroller.getMinHeight() > bottom * 1.5);
+            check(scroller.getOrigin().y == reviewed, "streaming preserves a user-selected scroll position");
+            final var liveBody = (org.eclipse.swt.custom.StyledText) field(live, "textWidget");
+            final Event down = new Event();
+            down.count = -4;
+            liveBody.notifyListeners(SWT.MouseVerticalWheel, down);
+            check(scroller.getOrigin().y > reviewed, "wheel over a newly streamed response scrolls the transcript");
+            shell.setSize(420, 360);
+            live.setFinalText(response + "Completed.");
+            history.reflowSoon(live, true);
+            pump(display, () -> scroller.getMinHeight() > scroller.getClientArea().height);
+            check(scroller.getMinWidth() == 0, "the scrollbar does not depend on a horizontal layout minimum");
+        } finally {
+            shell.dispose();
         }
     }
 

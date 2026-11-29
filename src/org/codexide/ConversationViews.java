@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import org.codexide.codex.model.ApprovalPolicy;
@@ -147,6 +148,7 @@ public final class ConversationViews {
         CodexThread thread;
         List<ThreadItem> items;
         String olderCursor;
+        boolean resumeStored;
         /** or parameters of a brand-new thread, with an optional first message. */
         ThreadStartParams startParams;
         String initialMessage;
@@ -199,7 +201,7 @@ public final class ConversationViews {
     static void resumeThread(final String threadId, final Consumer<History> onResumed,
             final Consumer<Exception> onFailure) {
         final CodexUiSession session = CodexPlugin.getDefault().session();
-        session.execute(() -> {
+        session.executeHistory(() -> {
             try {
                 final History loaded = resumeRecent(session.client(), threadId);
                 session.display().asyncExec(() -> onResumed.accept(loaded));
@@ -208,6 +210,52 @@ public final class ConversationViews {
                 session.display().asyncExec(() -> onFailure.accept(ex));
             }
         });
+    }
+
+    static void openStoredThread(final CodexThread thread) {
+        final Payload payload = new Payload();
+        payload.thread = thread;
+        payload.title = ConversationLabels.threadLabel(thread);
+        payload.resumeStored = true;
+        open(payload, "thread-" + sanitize(thread.id()));
+    }
+
+    /** Make persisted messages available before waiting for writable app-server state. */
+    static void loadStoredThread(final CodexThread thread, final BooleanSupplier viewOpen, final Consumer<History> onHistory,
+            final Consumer<CodexThread> onReady, final Consumer<Exception> onHistoryError,
+            final Consumer<Exception> onResumeError) {
+        final CodexUiSession session = CodexPlugin.getDefault().session();
+        final var client = session.client();
+        session.executeHistory(() -> {
+            if (!viewOpen.getAsBoolean()) { return; }
+            try {
+                final History page = readRecent(client, thread);
+                session.display().asyncExec(() -> { if (client == session.client()) { onHistory.accept(page); } });
+            } catch (final RuntimeException ex) {
+                session.display().asyncExec(() -> { if (client == session.client()) { onHistoryError.accept(ex); } });
+            }
+            if (!viewOpen.getAsBoolean() || client != session.client()) { return; }
+            try {
+                final CodexThread resumed = client.threads().resume(thread.id(), null, true);
+                if (resumed == null) { throw new IllegalStateException("Codex returned no resumed conversation."); }
+                session.display().asyncExec(() -> { if (client == session.client()) { onReady.accept(resumed); } });
+            } catch (final RuntimeException ex) {
+                session.display().asyncExec(() -> { if (client == session.client()) { onResumeError.accept(ex); } });
+            }
+        });
+    }
+
+    private static History readRecent(final org.codexide.codex.CodexHarnessClient client, final CodexThread thread) {
+        try {
+            final var page = client.threads().turnsList(thread.id(), 8, "desc", "full", null, 2500L);
+            if (page.raw() != null && page.raw().optJSONArray("data") != null) {
+                return new History(thread, chronologicalItems(page.data()), page.nextCursor());
+            }
+        } catch (final org.codexide.codex.rpc.JsonRpcException ex) {
+            if (!client.peer().isOpen()) { throw ex; }
+        }
+        final CodexThread full = client.threads().read(thread.id(), true);
+        return new History(thread, collectItems(full), null);
     }
 
     static History resumeRecent(final org.codexide.codex.CodexHarnessClient client, final String threadId) {
@@ -408,6 +456,11 @@ public final class ConversationViews {
         final IWorkbenchWindow window = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
         final IWorkbenchPage page = window == null ? null : window.getActivePage();
         if (page == null) {
+            return;
+        }
+        final var existing = page.findViewReference(VIEW_ID, secondaryId);
+        if (existing != null && existing.getView(false) != null) {
+            page.activate(existing.getView(false));
             return;
         }
         synchronized (PENDING) {

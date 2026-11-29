@@ -150,10 +150,8 @@ final class ChatBubble extends Composite {
                         new org.eclipse.swt.dnd.Transfer[] { org.eclipse.swt.dnd.TextTransfer.getInstance() });
             } finally { clipboard.dispose(); }
         });
-        textWidget = new StyledText(this, SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
-        textWidget.setWordWrap(true);
-        textWidget.getVerticalBar().setVisible(false);
-        textWidget.getHorizontalBar().setVisible(false);
+        // The transcript owns vertical scrolling, including over the text body.
+        textWidget = new StyledText(this, SWT.WRAP | SWT.READ_ONLY);
         // Same opt-out for the StyledText, which the theme engine styles as well.
         textWidget.setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
         textWidget.setBackground(background);
@@ -264,14 +262,6 @@ final class ChatBubble extends Composite {
                 : new UserMessageDisplay(text.toString(), null);
         updateContext(display.context());
         final boolean large = needsPlainPreview(display.body());
-        final GridData layout = (GridData) textWidget.getLayoutData();
-        final int height = large ? 300 : SWT.DEFAULT;
-        if (layout.heightHint != height) {
-            layout.heightHint = height;
-            textWidget.setWordWrap(!large);
-            textWidget.getVerticalBar().setVisible(large);
-            textWidget.getHorizontalBar().setVisible(large);
-        }
         if (large) {
             if (plainRenderedLength > 0 && !messageTruncated && display.body().length() >= plainRenderedLength) {
                 if (display.body().length() > plainRenderedLength) {

@@ -662,12 +662,7 @@ public final class ConversationHistoryView extends ViewPart {
             existing.focus();
             return;
         }
-        setStatus("Opening the conversation");
-        ConversationViews.resumeThread(thread.id(), loaded -> {
-            if (table == null || table.isDisposed()) { return; }
-            ConversationViews.openThread(loaded);
-            setStatus("Ready");
-        }, error -> setStatus("Error while opening: " + error.getMessage()));
+        ConversationViews.openStoredThread(thread);
     }
 
     /** UI thread only: updates the status column of the row matching the given thread id. */

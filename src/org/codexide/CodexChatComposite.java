@@ -440,6 +440,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private final LinkedHashMap<String, ThreadItem> receivedUserItems = new LinkedHashMap<>();
     private String previousUserItem;
     private static final int TRANSCRIPT_WINDOW = 160;
+    private static final int INITIAL_TRANSCRIPT_WINDOW = 48;
     private final Map<String, ChatBubble> bubblesById = new LinkedHashMap<>();
     private final Set<String> completedItems = new HashSet<>();
     private final Set<String> archivedItemIds = new HashSet<>();
@@ -873,11 +874,29 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     // Binding to a conversation
     // ------------------------------------------------------------------
 
+    void prepareStoredThread(final CodexThread thread) {
+        threadId = thread.id();
+        fileSearchRoot = thread.cwd();
+        threadReady = false;
+        setComposerAvailableOnUi(false);
+        history.showLoadingStatus("Loading conversation…");
+    }
+
+    void showStoredHistory(final List<ThreadItem> items, final String cursor) {
+        history.showLoadingStatus("Conversation history is available. Connecting to Codex…");
+        renderHistory(items);
+        setOlderHistoryCursor(cursor);
+    }
+
     /**
      * Binds this surface to an already-resumed thread and renders its past items. UI thread only;
      * call once the session is connected.
      */
     public void bindThread(final CodexThread thread, final List<ThreadItem> historyItems) {
+        bindThread(thread, historyItems, true);
+    }
+
+    void bindThread(final CodexThread thread, final List<ThreadItem> historyItems, final boolean focusComposer) {
         if (thread == null || thread.id() == null) {
             return;
         }
@@ -888,7 +907,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         renderHistory(historyItems);
         attach();
         session.registerChat(threadId, this);
-        setReadyOnUi();
+        if (focusComposer) { setReadyOnUi(); }
+        else { setComposerAvailableOnUi(true); updatePushToTalkButton(pushToTalkController.state()); }
         loadModels();
         loadSkills();
         loadApps();
@@ -2506,7 +2526,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         session.removeRateLimitsListener(rateLimitsListener);
         session.removeSkillsListener(skillsListener);
         session.modelCatalog().removeListener(modelCatalogListener);
-        session.unregisterChat(threadId);
+        if (session.chatFor(threadId) == this) { session.unregisterChat(threadId); }
     }
 
     /** UI thread only: renders the past items of a resumed conversation. */
@@ -2514,7 +2534,14 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         if (items == null) {
             return;
         }
-        final int visibleStart = Math.max(0, items.size() - TRANSCRIPT_WINDOW);
+        int visibleStart = items.size();
+        int remaining = 96 * 1024;
+        while (visibleStart > 0 && items.size() - visibleStart < INITIAL_TRANSCRIPT_WINDOW && remaining > 0) {
+            final ThreadItem item = items.get(--visibleStart);
+            if (item == null) { continue; }
+            final String text = item.text();
+            remaining -= text == null ? 256 : Math.min(ChatBubble.MAX_PREVIEW_CHARS, text.length());
+        }
         final var matches = findDeliveries(items);
         for (int index = 0; index < items.size(); index++) {
             final ThreadItem item = items.get(index);
@@ -2540,7 +2567,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             bubblesById.put(item.id(), bubble);
         }
         updateOlderTranscriptLink();
-        history.reflow(true);
+        history.reflowSoon(null, true);
     }
 
     private static String archivedItemText(final ThreadItem item) {

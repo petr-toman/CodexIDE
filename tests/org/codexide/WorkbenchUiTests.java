@@ -71,6 +71,7 @@ public final class WorkbenchUiTests implements IApplication {
         final AtomicInteger starts = new AtomicInteger();
         final AtomicInteger turns = new AtomicInteger();
         final AtomicInteger resumes = new AtomicInteger();
+        volatile CountDownLatch resumeGate;
         Fixture(final CountDownLatch startupGate) throws java.io.IOException {
             final Thread thread = new Thread(() -> {
                 try {
@@ -82,12 +83,24 @@ public final class WorkbenchUiTests implements IApplication {
                         final String method = rpc.optString("method", "");
                         if ("initialize".equals(method) && startupGate != null) { startupGate.await(); }
                         if ("turn/start".equals(method)) { turns.incrementAndGet(); }
-                        if ("thread/resume".equals(method)) { resumes.incrementAndGet(); }
+                        if ("thread/resume".equals(method)) {
+                            resumes.incrementAndGet();
+                            final CountDownLatch gate = resumeGate;
+                            if (gate != null) { gate.await(); }
+                        }
                         final JSONObject result = new JSONObject();
                         if ("thread/start".equals(method)) {
                             result.put("thread", thread("new-test-" + starts.incrementAndGet()));
                         } else if ("thread/list".equals(method)) {
                             final JSONArray data = new JSONArray(); data.add(thread("existing-test")); result.put("data", data);
+                        } else if ("thread/turns/list".equals(method)) {
+                            final JSONObject message = new JSONObject().put("id", "earlier-message")
+                                    .put("type", "agentMessage").put("text", "Loaded before resume\n" + "Earlier answer text.\n".repeat(350));
+                            final JSONArray items = new JSONArray();
+                            items.add(message);
+                            final JSONArray turns = new JSONArray();
+                            turns.add(new JSONObject().put("id", "earlier-turn").put("items", items));
+                            result.put("data", turns);
                         } else if ("thread/read".equals(method) || "thread/resume".equals(method)) {
                             final String id = rpc.optJSONObject("params").optString("threadId", "existing-test");
                             result.put("thread", thread(id));
@@ -227,9 +240,37 @@ public final class WorkbenchUiTests implements IApplication {
         pump(display, () -> table.getItemCount() > 0, "history loads fake stored conversation");
         table.setSelection(0);
         final Event doubleClick = new Event(); doubleClick.item = table.getItem(0);
-        table.notifyListeners(SWT.DefaultSelection, doubleClick);
-        pump(display, () -> !chats(page).isEmpty(), "double-click history opens a conversation");
-        requireVisible(page, (IViewPart) page.getActivePart(), "history conversation is visible");
+        final CountDownLatch gate = new CountDownLatch(1);
+        server.resumeGate = gate;
+        try {
+            table.notifyListeners(SWT.DefaultSelection, doubleClick);
+            RegressionTests.require(!chats(page).isEmpty(), "double-click opens its tab before any RPC finishes");
+            final var historyView = (IViewPart) page.getActivePart();
+            final var chat = (CodexChatComposite) field(historyView, "chat");
+            pump(display, () -> java.util.Arrays.stream(chat.history.getContent().getChildren())
+                    .anyMatch(control -> control instanceof ChatBubble bubble
+                            && bubble.transcriptText().contains("Loaded before resume")), "history is readable before the resume reply");
+            requireVisible(page, historyView, "history conversation is visible while resume is blocked");
+            final var scroller = (org.eclipse.swt.custom.ScrolledComposite) field(chat.history, "scroller");
+            pump(display, () -> scroller.getOrigin().y > 300, "restored conversation scrolls to the end inside Eclipse");
+            final int bottom = scroller.getOrigin().y;
+            final var message = java.util.Arrays.stream(chat.history.getContent().getChildren())
+                    .filter(ChatBubble.class::isInstance).findFirst().orElseThrow();
+            final var body = (Control) field(message, "textWidget");
+            final Event wheel = new Event();
+            wheel.count = 5;
+            body.notifyListeners(SWT.MouseVerticalWheel, wheel);
+            RegressionTests.require(scroller.getOrigin().y < bottom, "wheel scrolls the restored Eclipse view");
+            RegressionTests.require(!((org.eclipse.swt.widgets.Text) field(chat, "input")).getEnabled(),
+                    "composer awaits the app-server's resume acknowledgement");
+            server.resumeGate = null;
+            gate.countDown();
+            final var composer = (org.eclipse.swt.widgets.Text) field(chat, "input");
+            pump(display, composer::getEnabled, "composer becomes ready after resume");
+        } finally {
+            server.resumeGate = null;
+            gate.countDown();
+        }
         openNew(window, display);
         closeChats(page); page.hideView(history);
         // Persist the exact hidden-container case, then test it in a separate workbench process.

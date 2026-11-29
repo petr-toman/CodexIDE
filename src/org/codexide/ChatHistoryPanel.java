@@ -10,6 +10,8 @@ import org.eclipse.swt.events.ControlEvent;
 import org.eclipse.swt.events.DisposeEvent;
 import org.eclipse.swt.events.DisposeListener;
 import org.eclipse.swt.graphics.Color;
+import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.Listener;
 import org.eclipse.swt.graphics.RGB;
 import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.layout.GridData;
@@ -62,8 +64,12 @@ final class ChatHistoryPanel extends Composite {
     private boolean reflowScheduled;
     private boolean showCommandOutput;
     private boolean followOutput = true;
+    private boolean measuring;
+    private int measuredWidth = -1;
+    private final Runnable reflowTask = this::runPendingReflow;
     private Composite welcome;
     private Link olderLink;
+    private Label loadingStatus;
     private List<String> olderTranscript;
     private Runnable loadOlder;
     private Label welcomeTitle;
@@ -93,6 +99,20 @@ final class ChatHistoryPanel extends Composite {
         welcomeTitle.setText(title);
         welcomeDescription.setText(description);
         reflow(false);
+    }
+
+    void showLoadingStatus(final String message) {
+        if (loadingStatus == null) {
+            if (message == null) { return; }
+            loadingStatus = new Label(content, SWT.WRAP);
+            loadingStatus.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+            loadingStatus.moveAbove(null);
+            loadingStatus.setForeground(infoForeground);
+        }
+        loadingStatus.setText(message == null ? "" : message);
+        ((GridData) loadingStatus.getLayoutData()).exclude = message == null;
+        loadingStatus.setVisible(message != null);
+        reflowSoon(null, false);
     }
 
     void showOlderTranscript(final List<String> entries, final Runnable load) {
@@ -149,7 +169,7 @@ final class ChatHistoryPanel extends Composite {
 
     private void updateWelcome() {
         if (welcome == null || welcome.isDisposed()) { return; }
-        final boolean empty = java.util.Arrays.stream(content.getChildren()).allMatch(c -> c == welcome);
+        final boolean empty = java.util.Arrays.stream(content.getChildren()).allMatch(c -> c == welcome || c == loadingStatus && !loadingStatus.getVisible());
         welcome.setVisible(empty);
         ((GridData) welcome.getLayoutData()).exclude = !empty;
     }
@@ -203,17 +223,43 @@ final class ChatHistoryPanel extends Composite {
         layout.verticalSpacing = 6;
         content.setLayout(layout);
         scroller.setContent(content);
-        scroller.getVerticalBar().addListener(SWT.Selection, event -> {
-            final org.eclipse.swt.widgets.ScrollBar bar = scroller.getVerticalBar();
-            followOutput = bar.getSelection() + bar.getThumb() >= bar.getMaximum() - 24;
+        scroller.getVerticalBar().setIncrement(30);
+        scroller.getVerticalBar().addListener(SWT.Selection, event -> updateFollowOutput());
+        final Listener wheel = this::scrollTranscript;
+        final var display = getDisplay();
+        display.addFilter(SWT.MouseVerticalWheel, wheel);
+        addDisposeListener(event -> {
+            display.removeFilter(SWT.MouseVerticalWheel, wheel);
+            display.timerExec(-1, reflowTask);
         });
 
         scroller.addControlListener(new ControlAdapter() {
             @Override
             public void controlResized(final ControlEvent event) {
-                reflow(false);
+                reflowSoon(null, false);
             }
         });
+    }
+
+    private void scrollTranscript(final Event event) {
+        if (!(event.widget instanceof Control target) || target == scroller || scroller.isDisposed()) { return; }
+        Control parent = target;
+        while (parent != null && parent != content) { parent = parent.getParent(); }
+        if (parent == null || scrollLimit() == 0 || event.count == 0) { return; }
+        final int step = event.detail == SWT.SCROLL_PAGE ? scroller.getClientArea().height : 30;
+        final int position = scroller.getOrigin().y - event.count * step;
+        scroller.setOrigin(0, Math.clamp(position, 0, scrollLimit()));
+        updateFollowOutput();
+        event.doit = false;
+        event.type = SWT.None;
+    }
+
+    private int scrollLimit() {
+        return Math.max(0, content.getSize().y - scroller.getClientArea().height);
+    }
+
+    private void updateFollowOutput() {
+        followOutput = scrollLimit() - scroller.getOrigin().y <= 24;
     }
 
     /**
@@ -306,18 +352,42 @@ final class ChatHistoryPanel extends Composite {
      * scrolls to the bottom. This full layout also absorbs any pending coalesced reflow.
      */
     void reflow(final boolean scrollToBottom) {
-        updateWelcome();
+        if (isDisposed() || measuring) { return; }
         final boolean scroll = scrollToBottom || pendingReflowScroll;
         reflowScheduled = false;
+        getDisplay().timerExec(-1, reflowTask);
         pendingReflowFull = false;
         pendingReflowScroll = false;
         pendingReflowBubbles.clear();
+        measure(true, List.of(), scroll);
+    }
+
+    private void measure(final boolean full, final List<Control> changed, final boolean scroll) {
         final int width = scroller.getClientArea().width;
-        updateUserIndents(width);
-        content.layout(true, true);
-        scroller.setMinSize(content.computeSize(width, SWT.DEFAULT));
-        if (scroll && followOutput) {
-            scroller.setOrigin(0, Math.max(0, content.getSize().y));
+        if (width <= 0) { return; }
+        measuring = true;
+        try {
+            final int origin = scroller.getOrigin().y;
+            final boolean resized = width != measuredWidth;
+            if (full || resized) {
+                updateWelcome();
+                updateUserIndents(width);
+            } else {
+                for (final Control control : changed) {
+                    if (control instanceof Composite composite) { composite.layout(true, true); }
+                }
+                content.layout(changed.toArray(Control[]::new));
+            }
+            final int height = content.computeSize(width, SWT.DEFAULT, full || resized).y;
+            // The transcript expands horizontally with its viewport. Its vertical extent must not
+            // depend on a horizontal minimum that can be larger than the Cocoa client area.
+            if (height != scroller.getMinHeight()) { scroller.setMinHeight(height); }
+            if (full || resized) { content.layout(true, true); }
+            measuredWidth = width;
+            scroller.setOrigin(0, scroll && followOutput ? scrollLimit() : Math.min(origin, scrollLimit()));
+            if (width != scroller.getClientArea().width) { reflowSoon(null, scroll); }
+        } finally {
+            measuring = false;
         }
     }
 
@@ -355,42 +425,20 @@ final class ChatHistoryPanel extends Composite {
             return;
         }
         reflowScheduled = true;
-        getDisplay().timerExec(REFLOW_THROTTLE_MS, new Runnable() {
-            @Override
-            public void run() {
-                if (!reflowScheduled) {
-                    return;
-                }
-                reflowScheduled = false;
-                runPendingReflow();
-            }
-        });
+        getDisplay().timerExec(REFLOW_THROTTLE_MS, reflowTask);
     }
 
     /** UI thread only: applies the state accumulated by {@link #reflowSoon}. */
     private void runPendingReflow() {
-        if (isDisposed() || content.isDisposed()) {
-            return;
-        }
+        if (isDisposed() || content.isDisposed()) { return; }
+        reflowScheduled = false;
         final boolean full = pendingReflowFull;
         final boolean scroll = pendingReflowScroll;
         final List<Control> changed = new ArrayList<Control>(pendingReflowBubbles);
         pendingReflowFull = false;
         pendingReflowScroll = false;
         pendingReflowBubbles.clear();
-        if (full) {
-            reflow(scroll);
-            return;
-        }
         changed.removeIf(Control::isDisposed);
-        if (changed.isEmpty()) {
-            return;
-        }
-        final int width = scroller.getClientArea().width;
-        content.layout(changed.toArray(new Control[0]));
-        scroller.setMinSize(content.computeSize(width, SWT.DEFAULT, false));
-        if (scroll && followOutput) {
-            scroller.setOrigin(0, Math.max(0, content.getSize().y));
-        }
+        if (full || !changed.isEmpty()) { measure(full, changed, scroll); }
     }
 }

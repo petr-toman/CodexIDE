@@ -140,7 +140,9 @@ public final class ConversationView extends ViewPart {
                 chat.postInfo("✖ Unable to start the Codex client: " + error);
                 return;
             }
-            if (payload.thread != null) {
+            if (payload.resumeStored) {
+                openStoredConversation(payload.thread);
+            } else if (payload.thread != null) {
                 chat.bindThread(payload.thread, payload.items);
                 chat.setOlderHistoryCursor(payload.olderCursor);
                 chat.restoreChoices(readState("chat.thread." + payload.thread.id()));
@@ -149,6 +151,26 @@ public final class ConversationView extends ViewPart {
                     chat.setNextTurnOutputSchema(payload.outputSchema);
                 }
                 chat.startNewThread(payload.startParams, payload.initialMessage, payload.planMode, payload.onThreadStarted);
+            }
+        });
+    }
+
+    private void openStoredConversation(final CodexThread thread) {
+        chat.prepareStoredThread(thread);
+        ConversationViews.loadStoredThread(thread, () -> !chat.isDisposed(), loaded -> {
+            if (chat.isDisposed()) { return; }
+            chat.showStoredHistory(loaded.items(), loaded.olderCursor());
+            chat.restoreChoices(readState("chat.thread." + thread.id()));
+        }, resumed -> {
+            if (!chat.isDisposed()) {
+                chat.history.showLoadingStatus(null);
+                chat.bindThread(resumed, null, false);
+            }
+        }, error -> {
+            if (!chat.isDisposed()) { chat.postInfo("Earlier messages could not be loaded."); }
+        }, error -> {
+            if (!chat.isDisposed()) {
+                chat.history.showLoadingStatus("Conversation is read-only until Codex can resume it: " + error.getMessage());
             }
         });
     }

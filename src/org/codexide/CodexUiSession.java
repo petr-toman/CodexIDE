@@ -69,6 +69,8 @@ public final class CodexUiSession {
             Executors.newSingleThreadExecutor(r -> daemon(r, "codex-lifecycle"));
     private final java.util.concurrent.ExecutorService metadataExecutor =
             Executors.newSingleThreadExecutor(r -> daemon(r, "codex-metadata"));
+    private final java.util.concurrent.ExecutorService historyExecutor =
+            Executors.newFixedThreadPool(2, r -> daemon(r, "codex-history"));
     private final java.util.concurrent.ExecutorService controlExecutor =
             Executors.newSingleThreadExecutor(r -> daemon(r, "codex-control"));
     private static Thread daemon(final Runnable task, final String name) {
@@ -399,6 +401,12 @@ public final class CodexUiSession {
         metadataExecutor.execute(() -> { if (!closed && generation.get() == expected) { task.run(); } });
     }
 
+    /** Loading a stored conversation must not wait behind an unrelated turn or metadata call. */
+    void executeHistory(final Runnable task) {
+        final long expected = generation.get();
+        historyExecutor.execute(() -> { if (!closed && generation.get() == expected) { task.run(); } });
+    }
+
     /** Urgent cancellation has its own serial lane. Capture the client at the call site. */
     public void executeControl(final Runnable task) {
         final long expected = generation.get();
@@ -556,6 +564,7 @@ public final class CodexUiSession {
         lifecycleExecutor.shutdownNow();
         controlExecutor.shutdownNow();
         metadataExecutor.shutdownNow();
+        historyExecutor.shutdownNow();
         synchronized (this) {
             stopRateLimitsRefreshTask();
         }

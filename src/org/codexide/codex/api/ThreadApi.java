@@ -75,13 +75,19 @@ public final class ThreadApi {
                                 final String sortDirection,
                                 final String itemsView,
                                 final String cursor) {
+        return turnsList(threadId, limit, sortDirection, itemsView, cursor,
+                JsonRpcPeer.timeoutFor("thread/turns/list"));
+    }
+
+    public Page<Turn> turnsList(final String threadId, final int limit, final String sortDirection,
+            final String itemsView, final String cursor, final long timeoutMillis) {
         final JSONObject params = new JSONObject();
         params.put("threadId", threadId);
         params.put("limit", limit);
         params.putOpt("sortDirection", sortDirection);
         params.putOpt("itemsView", itemsView);
         params.putOpt("cursor", cursor);
-        final JSONObject result = peer.call("thread/turns/list", params);
+        final JSONObject result = peer.call("thread/turns/list", params, timeoutMillis);
         return Page.fromJson(result, ModelFactories.TURN);
     }
 
