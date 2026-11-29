@@ -86,6 +86,7 @@ public final class ConversationView extends ViewPart {
         chat = new CodexChatComposite(parent, CodexPlugin.getDefault().session(), true);
         final IToolBarManager toolbar = getViewSite().getActionBars().getToolBarManager();
         toolbar.add(chat.connectionAction());
+        chat.connectionAction().setAnimationVisible(getSite().getPage().isPartVisible(this));
         final var menu = getViewSite().getActionBars().getMenuManager();
         menu.add(chat.connectionAction());
         menu.add(new Action("MCP Diagnostics…") {
@@ -400,6 +401,9 @@ public final class ConversationView extends ViewPart {
 
             @Override
             public void partHidden(final IWorkbenchPartReference ref) {
+                if (chat != null && ref.getPart(false) == ConversationView.this) {
+                    chat.connectionAction().setAnimationVisible(false);
+                }
             }
 
             @Override
@@ -410,7 +414,9 @@ public final class ConversationView extends ViewPart {
     }
 
     private void clearBadgeIfSeen(final IWorkbenchPartReference ref) {
-        if (resultPending && !spinning && ref.getPart(false) == this) {
+        if (ref.getPart(false) != this) { return; }
+        if (chat != null && !chat.isDisposed()) { chat.connectionAction().setAnimationVisible(true); }
+        if (resultPending && !spinning) {
             resultPending = false;
             setTitleImage(baseIcon);
         }

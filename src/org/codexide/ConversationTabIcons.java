@@ -204,6 +204,20 @@ final class ConversationTabIcons {
         });
     }
 
+    static ImageDescriptor connectionSpinnerDescriptor(final int frame, final int count) {
+        final java.util.Map<Integer, ImageData> cache = new java.util.concurrent.ConcurrentHashMap<>();
+        return ImageDescriptor.createFromImageDataProvider(zoom -> cache.computeIfAbsent(zoom, scale -> {
+            final Canvas canvas = new Canvas(scale / 100f);
+            for (int i = 0; i < count; i++) {
+                final double angle = 2 * Math.PI * i / count - Math.PI / 2;
+                final int distance = (frame - i + count) % count;
+                canvas.circle(8f + 5f * (float) Math.cos(angle), 8f + 5f * (float) Math.sin(angle),
+                        1.35f, 0x1672C4, 1f - 0.8f * distance / (count - 1));
+            }
+            return canvas.toImageData();
+        }));
+    }
+
     /** Connection/reconnect arrow with a status badge; logical 16px at every monitor zoom. */
     static ImageDescriptor connectionDescriptor(final CodexConnectionAction.Indicator indicator) {
         return descriptor(canvas -> {

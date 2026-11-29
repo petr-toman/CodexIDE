@@ -160,6 +160,14 @@ final class MarkdownText {
         return new MarkdownText(out.toString(), flatten(out.length(), spans));
     }
 
+    static MarkdownText parseTableCell(final String text, final boolean header) {
+        final StringBuilder out = new StringBuilder(text.length());
+        final List<Span> spans = new ArrayList<>();
+        parseInline(text, out, spans);
+        if (header && !out.isEmpty()) { spans.add(new Span(0, out.length(), BOLD, 0, null)); }
+        return new MarkdownText(out.toString(), flatten(out.length(), spans));
+    }
+
     private static void parseLine(final String line, final StringBuilder out,
                                   final List<Span> spans) {
         Matcher matcher = HEADER.matcher(line);

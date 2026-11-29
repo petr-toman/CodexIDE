@@ -1,5 +1,11 @@
 # Community fork changes
 
+## 1.5.2 beta
+
+- Render Markdown pipe tables in completed assistant responses and reopened conversations. Long cells wrap in the dock, and Copy preserves the original Markdown.
+- Animate the connection icon during active work using a local SWT timer. Pause the animation while waiting for input or when the view is hidden.
+- Confirm Reconnect when an open conversation has an active task, including a task running in another tab.
+
 ## 1.4.10 candidate — 2026-11-28
 
 - Give user messages a responsive right inset with the same right edge as full-width answers. Fade the inset in narrow docks and cap it in wide panes; remove horizontal padding from Codex answers so text starts at the conversation's left edge.

@@ -210,11 +210,12 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private Button reconnectButton;
     private final CodexConnectionAction connectionAction;
     private boolean reconnectRequested;
+    private boolean reconnectConfirmationOpen;
     private CodexUiSession.ConnectionListener connectionListener;
     private boolean threadReady = true;
     private boolean stopWhenTurnStarts;
     private int waitingRequests;
-    private ThreadStatus latestThreadStatus;
+    private volatile ThreadStatus latestThreadStatus;
     private String restoredIdeContext;
     private final List<SubmissionCard> submissions = new ArrayList<>();
     private final class SubmissionCard {
@@ -466,7 +467,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     CodexChatComposite(final Composite parent, final CodexUiSession session, final boolean externalConnectionToolbar) {
         super(parent, SWT.NONE);
         this.session = session;
-        connectionAction = new CodexConnectionAction(this::reconnectConnection);
+        connectionAction = new CodexConnectionAction(getDisplay(), this::reconnectConnection);
         this.realtimeController = new RealtimeSessionController(session, this);
         this.pushToTalkController = new PushToTalkController(this);
         setLayout(new GridLayout(1, false));
@@ -804,6 +805,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                 removePushToTalkMouseUpFilter();
                 pushToTalkController.disposeQuietly();
                 realtimeController.disposeQuietly();
+                connectionAction.setAnimationVisible(false);
                 session.removeConnectionListener(connectionListener);
                 detach();
                 mentionPopup.dispose();
@@ -1150,7 +1152,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     /** Whether a turn is currently running. Callable from any thread. */
     @Override
     public boolean isTurnInProgress() {
-        return turnInProgress;
+        final ThreadStatus status = latestThreadStatus;
+        return turnInProgress || status != null && "active".equals(status.type());
     }
 
     /**
@@ -1232,7 +1235,21 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
 
     /** Same shared-session restart as the original Reconnect button; never resends a user turn. */
     private void reconnectConnection() {
-        if (reconnectRequested || session.connectionState() == CodexUiSession.ConnectionState.CONNECTING) { return; }
+        if (reconnectRequested || reconnectConfirmationOpen
+                || session.connectionState() == CodexUiSession.ConnectionState.CONNECTING) { return; }
+        if (session.isConnected() && (isTurnInProgress() || waitingRequests > 0 || session.anyTurnInProgress())) {
+            reconnectConfirmationOpen = true;
+            final int choice;
+            try {
+                choice = new org.eclipse.jface.dialogs.MessageDialog(getShell(), "Reconnect Codex?", null,
+                        "Reconnect can interrupt running tasks in all open Codex conversations.",
+                        org.eclipse.jface.dialogs.MessageDialog.WARNING, new String[] { "Reconnect", "Cancel" }, 1).open();
+            } finally {
+                reconnectConfirmationOpen = false;
+            }
+            if (choice != 0 || isDisposed() || reconnectRequested
+                    || session.connectionState() == CodexUiSession.ConnectionState.CONNECTING) { return; }
+        }
         reconnectRequested = true;
         updateConnectionUi();
         try {
@@ -1257,7 +1274,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         final boolean connected = session.isConnected();
         final boolean threadError = latestThreadStatus != null && "systemError".equals(latestThreadStatus.type());
         final boolean error = !connected || !threadReady || threadError;
-        final boolean working = turnInProgress || latestThreadStatus != null && "active".equals(latestThreadStatus.type());
+        final boolean working = isTurnInProgress();
         final String text = connecting ? "Connecting…"
                 : !connected ? "Connection interrupted"
                 : !threadReady ? "Connected · conversation needs recovery"
@@ -2427,6 +2444,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             final ChatBubble bubble = createBubbleFor(item, false);
             if (bubble.kind() == ChatBubble.Kind.INFO) {
                 bubble.setInfoStatus(humanStatus(item.status()));
+            } else if (bubble.kind() == ChatBubble.Kind.AGENT && item.text() != null) {
+                bubble.setFinalText(messageText(item));
             }
             bubblesById.put(item.id(), bubble);
         }

@@ -103,7 +103,15 @@ public final class WorkbenchUiTests implements IApplication {
             thread.setDaemon(true); thread.start();
         }
         private static JSONObject thread(final String id) {
-            return new JSONObject("{\"id\":\"" + id + "\",\"name\":\"Test conversation\",\"status\":{\"type\":\"idle\"},\"turns\":[]}");
+            final JSONObject result = new JSONObject("{\"id\":\"" + id + "\",\"name\":\"Test conversation\",\"status\":{\"type\":\"idle\"},\"turns\":[]}");
+            if ("existing-test".equals(id)) {
+                final var answer = new JSONObject().put("id", "stored-answer").put("type", "agentMessage")
+                        .put("text", "| File | Status |\n| --- | --- |\n| stored.pdf | Verified |");
+                final var turn = new JSONObject().put("id", "stored-turn").put("status", "completed")
+                        .put("items", new JSONArray().put(0, answer));
+                result.put("turns", new JSONArray().put(0, turn));
+            }
+            return result;
         }
         @Override public void close() throws Exception { client.close(); toClient.close(); }
     }
@@ -230,6 +238,12 @@ public final class WorkbenchUiTests implements IApplication {
         table.notifyListeners(SWT.DefaultSelection, doubleClick);
         pump(display, () -> !chats(page).isEmpty(), "double-click history opens a conversation");
         requireVisible(page, (IViewPart) page.getActivePart(), "history conversation is visible");
+        final var historyChat = (CodexChatComposite) field(page.getActivePart(), "chat");
+        final var restoredBubbles = (java.util.Map<?, ?>) field(historyChat, "bubblesById");
+        final var restoredAnswer = (ChatBubble) restoredBubbles.get("stored-answer");
+        RegressionTests.require(restoredAnswer != null
+                && !((java.util.List<?>) field(restoredAnswer, "tableSections")).isEmpty(),
+                "restored conversation renders the stored table");
         openNew(window, display);
         closeChats(page); page.hideView(history);
         // Persist the exact hidden-container case, then test it in a separate workbench process.
@@ -283,6 +297,35 @@ public final class WorkbenchUiTests implements IApplication {
         chat.updateThreadStatusOnUi(org.codexide.codex.model.ThreadStatus.fromJson(new JSONObject("{\"type\":\"active\"}")));
         pump(display, () -> action.status().indicator() == CodexConnectionAction.Indicator.WORKING
                 && item.getToolTipText().contains("working"), "working state is visible through tooltip and distinct icon");
+        final var animatedFrame = action.getImageDescriptor();
+        pump(display, () -> action.getImageDescriptor() != animatedFrame && item.getImage() != null,
+                "visible working toolbar animates without asking app-server");
+        final CodexChatComposite other = chats(page).stream().map(ref -> (ConversationView) ref.getView(false))
+                .filter(candidate -> candidate != null && candidate != view)
+                .map(candidate -> {
+                    try { return (CodexChatComposite) field(candidate, "chat"); }
+                    catch (final Exception e) { throw new AssertionError(e); }
+                }).findFirst().orElseThrow();
+        final var activeStatus = org.codexide.codex.model.ThreadStatus.fromJson(new JSONObject("{\"type\":\"active\"}"));
+        final var idleStatus = org.codexide.codex.model.ThreadStatus.fromJson(new JSONObject("{\"type\":\"idle\"}"));
+        chat.updateThreadStatusOnUi(idleStatus);
+        other.updateThreadStatusOnUi(activeStatus);
+        final int beforeCancel = fixtures.size();
+        final boolean[] confirmationShown = {false};
+        display.timerExec(100, () -> {
+            for (final org.eclipse.swt.widgets.Shell shell : display.getShells()) {
+                if ("Reconnect Codex?".equals(shell.getText()) && shell.isVisible()) {
+                    confirmationShown[0] = true;
+                    shell.close();
+                    return;
+                }
+            }
+        });
+        action.run();
+        RegressionTests.require(confirmationShown[0] && fixtures.size() == beforeCancel,
+                "cancelled reconnect protects a running task in another conversation");
+        other.updateThreadStatusOnUi(idleStatus);
+        chat.updateThreadStatusOnUi(activeStatus);
         chat.onWaitingForUser(true);
         pump(display, () -> action.status().indicator() == CodexConnectionAction.Indicator.WAITING
                 && item.getToolTipText().contains("waiting for your decision"), "approval waiting state is preserved");

@@ -236,7 +236,7 @@ public final class CodexUiSession {
         // turn/start.collaborationMode (plan mode with request_user_input questions).
         try {
             started.initialize(
-                    new ClientInfo("codex_eclipse", "CodexIDE Community Fork", "1.4.12"),
+                    new ClientInfo("codex_eclipse", "CodexIDE Community Fork", "1.5.2"),
                     new Capabilities().experimentalApi(true));
         } catch (final RuntimeException ex) {
             started.close();

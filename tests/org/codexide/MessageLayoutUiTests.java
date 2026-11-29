@@ -75,6 +75,47 @@ public final class MessageLayoutUiTests {
             check(scroller.getMinWidth()<=scroller.getClientArea().width,"indent does not introduce horizontal overflow");
             user.setFinalText("A replacement without IDE metadata.");panel.reflow(false);
             check(!context.getVisible() && body.getText().equals("A replacement without IDE metadata."),"authoritative replacement cannot leave stale folded context behind");
+            final String tableMarkdown = "**Results**\n\n| File | Description |\n| --- | ---: |\n"
+                    + "| JPG | " + "A long cell wraps without clipping. ".repeat(18)
+                    + " [manual](https://example.test) |\n\nAfter the table.";
+            final ChatBubble tableAnswer = panel.addBubble(ChatBubble.Kind.AGENT, "", false);
+            tableAnswer.appendText(tableMarkdown);
+            check(((java.util.List<?>) field(tableAnswer, "tableSections")).isEmpty(), "streaming allocates no table widgets");
+            tableAnswer.setFinalText(tableMarkdown);
+            panel.reflow(false);
+            final var tableSections = (java.util.List<?>) field(tableAnswer, "tableSections");
+            check(tableSections.size() == 2, "a table and its following paragraph render in one bubble");
+            final Composite grid = (Composite) tableSections.get(0);
+            final StyledText headerCell = (StyledText) grid.getChildren()[0];
+            final StyledText leftCell = (StyledText) grid.getChildren()[2];
+            final StyledText longCell = (StyledText) grid.getChildren()[3];
+            check(headerCell.getText().equals("File") && headerCell.getStyleRanges().length > 0, "the table header is bold");
+            check(longCell.getAlignment() == SWT.RIGHT && longCell.getText().endsWith("manual")
+                    && java.util.Arrays.stream(longCell.getStyleRanges()).anyMatch(
+                        range -> "https://example.test".equals(range.data)), "table alignment and link formatting survive");
+            final int narrowHeight = longCell.getSize().y;
+            check(narrowHeight > 100 && leftCell.getSize().y == narrowHeight
+                    && longCell.getBounds().x + longCell.getSize().x <= grid.getSize().x,
+                    "long cells wrap in a narrow dock and determine the row height");
+            shell.setSize(900, 700); shell.layout(true, true); panel.reflow(false);
+            check(longCell.getSize().y < narrowHeight && longCell.getSize().x > 160,
+                    "wider conversation reflows the same table widgets");
+            check(((StyledText) tableSections.get(1)).getText().contains("After the table."),
+                    "the message following the table is still visible");
+            check(scroller.getMinWidth() <= scroller.getClientArea().width, "a table adds no horizontal overflow");
+            for (Control c : ((Composite) tableAnswer.getChildren()[0]).getChildren()) {
+                if (c instanceof Link link && link.getText().contains("Copy")) {
+                    link.notifyListeners(SWT.Selection, new Event());
+                }
+            }
+            final Clipboard tableClipboard = new Clipboard(display);
+            try {
+                check(tableMarkdown.equals(tableClipboard.getContents(TextTransfer.getInstance())), "Copy preserves the raw table Markdown");
+            } finally { tableClipboard.dispose(); }
+            tableAnswer.setFinalText("Updated without a table");
+            panel.reflow(false);
+            check(grid.isDisposed() && tableSections.isEmpty(), "replacing a final response disposes its table widgets");
+            System.out.println("PASS: native Markdown table layout, long cells, resize, and original Markdown copy");
             System.out.println("PASS: native right-inset questions, left-aligned answers, narrow resizing, subdued individual events, full details and exact-copy metadata folding");
         }finally{shell.dispose();display.dispose();}
     }

@@ -7,7 +7,6 @@ import org.eclipse.swt.custom.StyleRange;
 import org.eclipse.swt.custom.StyledText;
 import org.eclipse.swt.events.MouseAdapter;
 import org.eclipse.swt.events.MouseEvent;
-import org.eclipse.swt.events.MouseMoveListener;
 import org.eclipse.swt.events.PaintEvent;
 import org.eclipse.swt.events.PaintListener;
 import org.eclipse.swt.graphics.Color;
@@ -17,6 +16,7 @@ import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.program.Program;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Listener;
@@ -50,6 +50,8 @@ final class ChatBubble extends Composite {
     private final StringBuilder infoStreamText = new StringBuilder();
     private Color background;
     private StyledText textWidget;
+    private final List<Control> tableSections = new java.util.ArrayList<>();
+    private boolean completed;
     private Label infoLabel;
     private Composite infoHeader;
     private Link detailButton;
@@ -145,45 +147,35 @@ final class ChatBubble extends Composite {
                         new org.eclipse.swt.dnd.Transfer[] { org.eclipse.swt.dnd.TextTransfer.getInstance() });
             } finally { clipboard.dispose(); }
         });
-        textWidget = new StyledText(this, SWT.WRAP | SWT.READ_ONLY);
-        // Same opt-out for the StyledText, which the theme engine styles as well.
-        textWidget.setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
-        textWidget.setBackground(background);
-        textWidget.setForeground(foreground);
-        textWidget.setLineSpacing(2);
-        textWidget.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
-        textWidget.addMouseListener(new MouseAdapter() {
+        textWidget = createText(this, background);
+        if (initialText != null && !initialText.isEmpty()) {
+            text.append(initialText);
+            renderText();
+        }
+    }
+
+    private StyledText createText(final Composite parent, final Color fill) {
+        final StyledText widget = new StyledText(parent, SWT.WRAP | SWT.READ_ONLY);
+        widget.setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
+        widget.setBackground(fill);
+        widget.setForeground(kind == Kind.USER ? panel.getUserForeground() : panel.getDefaultForeground());
+        widget.setLineSpacing(2);
+        widget.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        widget.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseDown(final MouseEvent event) {
-                if (event.button != 1) {
-                    return;
-                }
-                final String url = linkAt(event.x, event.y);
-                if (url == null || url.startsWith("@")) {
-                    // Links starting with "@" (e.g. mentions) are inert.
-                    return;
-                }
-                // Prefer opening the target inside Eclipse when it is a file of the
-                // current workspace (honoring a trailing ":line"); otherwise fall back
-                // to the system handler. Web URLs are launched verbatim; file targets
-                // drop the line-number suffix.
+                if (event.button != 1) { return; }
+                final String url = linkAt(widget, event.x, event.y);
+                if (url == null || url.startsWith("@")) { return; }
                 if (!EclipseIDEContext.openWorkspaceFile(url)) {
                     final boolean webUrl = url.startsWith("http://") || url.startsWith("https://");
                     Program.launch(webUrl ? url : EclipseIDEContext.stripLineNumber(url));
                 }
             }
         });
-        textWidget.addMouseMoveListener(new MouseMoveListener() {
-            @Override
-            public void mouseMove(final MouseEvent event) {
-                final boolean overLink = linkAt(event.x, event.y) != null;
-                textWidget.setCursor(overLink ? getDisplay().getSystemCursor(SWT.CURSOR_HAND) : null);
-            }
-        });
-        if (initialText != null && !initialText.isEmpty()) {
-            text.append(initialText);
-            renderText();
-        }
+        widget.addMouseMoveListener(event -> widget.setCursor(linkAt(widget, event.x, event.y) != null
+                ? getDisplay().getSystemCursor(SWT.CURSOR_HAND) : null));
+        return widget;
     }
 
     private void buildInfo(final String description) {
@@ -232,12 +224,12 @@ final class ChatBubble extends Composite {
     }
 
     /** URL of the link under the given widget coordinates, or null. */
-    private String linkAt(final int x, final int y) {
-        final int offset = textWidget.getOffsetAtPoint(new Point(x, y));
-        if (offset < 0 || offset >= textWidget.getCharCount()) {
+    private String linkAt(final StyledText widget, final int x, final int y) {
+        final int offset = widget.getOffsetAtPoint(new Point(x, y));
+        if (offset < 0 || offset >= widget.getCharCount()) {
             return null;
         }
-        final StyleRange range = textWidget.getStyleRangeAtOffset(offset);
+        final StyleRange range = widget.getStyleRangeAtOffset(offset);
         if (range != null && range.data instanceof String) {
             return (String) range.data;
         }
@@ -252,8 +244,71 @@ final class ChatBubble extends Composite {
         final UserMessageDisplay display = kind == Kind.USER ? UserMessageDisplay.split(text.toString())
                 : new UserMessageDisplay(text.toString(), null);
         updateContext(display.context());
-        final MarkdownText parsed = MarkdownText.parse(display.body());
-        textWidget.setText(parsed.displayText());
+        applyMarkdown(textWidget, MarkdownText.parse(display.body()));
+    }
+
+    private void renderCompletedMessage(final List<MarkdownTable.Section> sections) {
+        for (final Control control : tableSections) { control.dispose(); }
+        tableSections.clear();
+
+        final boolean leadingText = sections.isEmpty() || sections.getFirst().text() != null;
+        textWidget.setVisible(leadingText);
+        ((GridData) textWidget.getLayoutData()).exclude = !leadingText;
+        if (sections.isEmpty()) {
+            renderText();
+            return;
+        }
+        if (leadingText) {
+            applyMarkdown(textWidget, MarkdownText.parse(sections.getFirst().text()));
+        } else {
+            textWidget.setText("");
+        }
+        for (int i = leadingText ? 1 : 0; i < sections.size(); i++) {
+            final MarkdownTable.Section section = sections.get(i);
+            if (section.table() != null) {
+                tableSections.add(createTable(section.table()));
+            } else {
+                final StyledText fragment = createText(this, background);
+                tableSections.add(fragment);
+                applyMarkdown(fragment, MarkdownText.parse(section.text()));
+            }
+        }
+    }
+
+    private Composite createTable(final MarkdownTable table) {
+        final Composite grid = new Composite(this, SWT.NONE);
+        grid.setData("org.eclipse.e4.ui.css.disabled", Boolean.TRUE);
+        grid.setBackground(panel.getCodeBackground());
+        final GridLayout layout = new GridLayout(table.alignments().size(), true);
+        layout.marginWidth = 1;
+        layout.marginHeight = 1;
+        layout.horizontalSpacing = 1;
+        layout.verticalSpacing = 1;
+        grid.setLayout(layout);
+        grid.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
+        for (int row = 0; row < table.rows().size(); row++) {
+            final boolean header = row == 0;
+            final List<String> values = table.rows().get(row);
+            for (int column = 0; column < values.size(); column++) {
+                final StyledText cell = createText(grid, header ? panel.getUserBackground() : background);
+                final GridData data = (GridData) cell.getLayoutData();
+                data.verticalAlignment = SWT.FILL;
+                // Let the grid allocate width without measuring the unwrapped cell as a minimum.
+                data.widthHint = 1;
+                cell.setMargins(6, 4, 6, 4);
+                cell.setAlignment(switch (table.alignments().get(column)) {
+                    case CENTER -> SWT.CENTER;
+                    case RIGHT -> SWT.RIGHT;
+                    case LEFT -> SWT.LEFT;
+                });
+                applyMarkdown(cell, MarkdownText.parseTableCell(values.get(column), header));
+            }
+        }
+        return grid;
+    }
+
+    private void applyMarkdown(final StyledText widget, final MarkdownText parsed) {
+        widget.setText(parsed.displayText());
         final List<MarkdownText.Run> runs = parsed.runs();
         if (runs.isEmpty()) {
             return;
@@ -262,12 +317,12 @@ final class ChatBubble extends Composite {
         for (int i = 0; i < runs.size(); i++) {
             ranges[i] = toStyleRange(runs.get(i));
         }
-        textWidget.setStyleRanges(ranges);
+        widget.setStyleRanges(ranges);
         for (final MarkdownText.Run run : runs) {
             if ((run.style() & MarkdownText.CODE_BLOCK) != 0) {
-                final int firstLine = textWidget.getLineAtOffset(run.start());
-                final int lastLine = textWidget.getLineAtOffset(Math.max(run.start(), run.start() + run.length() - 1));
-                textWidget.setLineBackground(firstLine, lastLine - firstLine + 1, panel.getCodeBackground());
+                final int firstLine = widget.getLineAtOffset(run.start());
+                final int lastLine = widget.getLineAtOffset(Math.max(run.start(), run.start() + run.length() - 1));
+                widget.setLineBackground(firstLine, lastLine - firstLine + 1, panel.getCodeBackground());
             }
         }
     }
@@ -355,7 +410,7 @@ final class ChatBubble extends Composite {
 
     /** Appends streamed delta text (USER/AGENT bubbles only). */
     void appendText(final String delta) {
-        if (textWidget == null || textWidget.isDisposed() || delta == null || delta.isEmpty()) {
+        if (textWidget == null || textWidget.isDisposed() || completed || delta == null || delta.isEmpty()) {
             return;
         }
         text.append(delta);
@@ -394,15 +449,21 @@ final class ChatBubble extends Composite {
         if (textWidget == null || textWidget.isDisposed() || finalText == null) {
             return;
         }
-        if (!finalText.contentEquals(text)) {
+        final boolean changed = !finalText.contentEquals(text);
+        if (!changed && completed) { return; }
+        if (changed) {
             text.setLength(0);
             text.append(finalText);
-        } else if (!renderPending) {
-            return;
         }
-        // Supersedes any scheduled streaming render; the final text renders right away.
+        final boolean needsRender = changed || renderPending;
         renderPending = false;
-        renderText();
+        completed = true;
+        final List<MarkdownTable.Section> sections = kind == Kind.AGENT ? MarkdownTable.split(finalText) : List.of();
+        if (!sections.isEmpty() || !tableSections.isEmpty()) {
+            renderCompletedMessage(sections);
+        } else if (needsRender) {
+            renderText();
+        }
     }
 
     /** Replaces the whole text of an INFO line (e.g. a live-updating plan). */
