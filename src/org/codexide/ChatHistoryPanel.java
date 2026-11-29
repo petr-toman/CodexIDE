@@ -72,6 +72,9 @@ final class ChatHistoryPanel extends Composite {
     private Label loadingStatus;
     private List<String> olderTranscript;
     private Runnable loadOlder;
+    private boolean loadingOlder;
+    private String olderStatus;
+    private OlderTranscriptReader olderReader;
     private Label welcomeTitle;
     private Label welcomeDescription;
 
@@ -115,56 +118,100 @@ final class ChatHistoryPanel extends Composite {
         reflowSoon(null, false);
     }
 
-    void showOlderTranscript(final List<String> entries, final Runnable load) {
-        if (olderLink == null && entries.isEmpty() && load == null) { return; }
+    void showOlderTranscript(final List<String> entries, final Runnable load,
+            final boolean loading, final String status) {
+        if (olderLink == null && entries.isEmpty() && load == null && status == null) { return; }
         olderTranscript = entries;
         loadOlder = load;
+        loadingOlder = loading;
+        olderStatus = status;
         if (olderLink == null) {
             olderLink = new Link(content, SWT.NONE);
             olderLink.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
             olderLink.moveAbove(null);
             olderLink.addListener(SWT.Selection, event -> {
-                if ("browse".equals(event.text)) { openOlderTranscript(); }
-                else if (loadOlder != null) { loadOlder.run(); }
+                openOlderTranscript();
+                if ("load".equals(event.text) && loadOlder != null && !loadingOlder) { loadOlder.run(); }
             });
         }
         final String browse = entries.isEmpty() ? "" : "<a href=\"browse\">Browse earlier messages</a> (" + entries.size() + ")";
-        final String more = load == null ? "" : "<a href=\"load\">Load older turns</a>";
+        final String more = loading ? "Loading older turns…"
+                : load != null ? "<a href=\"load\">Load older turns</a>"
+                : entries.isEmpty() && status != null ? status : "";
         final String label = browse + (!browse.isEmpty() && !more.isEmpty() ? "   " : "") + more;
-        olderLink.setText(label);
-        olderLink.setVisible(!label.isEmpty());
-        ((GridData) olderLink.getLayoutData()).exclude = label.isEmpty();
-        reflowSoon(null, false);
+        if (!label.equals(olderLink.getText())) {
+            olderLink.setText(label);
+            olderLink.setVisible(!label.isEmpty());
+            ((GridData) olderLink.getLayoutData()).exclude = label.isEmpty();
+            reflowSoon(null, false);
+        }
+        if (olderReader != null) { olderReader.refresh(); }
+    }
+
+    void showLoadedOlderMessages(final int count) {
+        if (olderReader != null && count > 0) {
+            olderReader.end = count;
+            olderReader.refresh();
+        }
     }
 
     private void openOlderTranscript() {
-        final Shell dialog = new Shell(getShell(), SWT.DIALOG_TRIM | SWT.RESIZE);
-        dialog.setText("Earlier conversation messages");
-        dialog.setLayout(new GridLayout(3, false));
-        final StyledText page = new StyledText(dialog, SWT.READ_ONLY | SWT.MULTI | SWT.V_SCROLL | SWT.H_SCROLL | SWT.BORDER);
-        page.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true, 3, 1));
-        final Button older = new Button(dialog, SWT.PUSH);
-        older.setText("Older");
-        final Button newer = new Button(dialog, SWT.PUSH);
-        newer.setText("Newer");
-        final Label range = new Label(dialog, SWT.NONE);
-        range.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-        final int pageSize = 12;
-        final List<String> snapshot = List.copyOf(olderTranscript);
-        final int count = snapshot.size();
-        final int[] end = { count };
-        final Runnable refresh = () -> {
-            final int start = Math.max(0, end[0] - pageSize);
-            page.setText(String.join("\n\n────────────────\n\n", snapshot.subList(start, end[0])));
-            range.setText((start + 1) + "–" + end[0] + " of " + count);
+        if (olderReader == null) {
+            olderReader = new OlderTranscriptReader();
+            olderReader.shell.open();
+        } else {
+            olderReader.shell.forceActive();
+        }
+    }
+
+    private final class OlderTranscriptReader {
+        private static final int PAGE_SIZE = 12;
+        final Shell shell = new Shell(getShell(), SWT.DIALOG_TRIM | SWT.RESIZE);
+        final StyledText messages;
+        final Button older;
+        final Button newer;
+        final Button load;
+        final Label range;
+        final Label status;
+        int end = olderTranscript.size();
+
+        OlderTranscriptReader() {
+            shell.setText("Earlier conversation messages");
+            shell.setLayout(new GridLayout(4, false));
+            shell.addDisposeListener(event -> olderReader = null);
+            messages = new StyledText(shell, SWT.READ_ONLY | SWT.MULTI | SWT.WRAP | SWT.V_SCROLL | SWT.BORDER);
+            messages.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true, 4, 1));
+            older = new Button(shell, SWT.PUSH);
+            older.setText("Older");
+            older.addListener(SWT.Selection, event -> { end -= PAGE_SIZE; refresh(); });
+            newer = new Button(shell, SWT.PUSH);
+            newer.setText("Newer");
+            newer.addListener(SWT.Selection, event -> { end += PAGE_SIZE; refresh(); });
+            load = new Button(shell, SWT.PUSH);
+            load.setText("Load older turns");
+            load.addListener(SWT.Selection, event -> { if (loadOlder != null && !loadingOlder) { loadOlder.run(); } });
+            range = new Label(shell, SWT.NONE);
+            range.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+            status = new Label(shell, SWT.WRAP);
+            status.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false, 4, 1));
+            refresh();
+            shell.setSize(800, 600);
+        }
+
+        void refresh() {
+            final int count = olderTranscript.size();
+            end = count == 0 ? 0 : Math.min(end > 0 ? end : count, count);
+            final int start = Math.max(0, end - PAGE_SIZE);
+            final String text = String.join("\n\n────────────────\n\n", olderTranscript.subList(start, end));
+            if (!text.equals(messages.getText())) { messages.setText(text); }
+            range.setText(count == 0 ? "" : (start + 1) + "–" + end + " of " + count);
             older.setEnabled(start > 0);
-            newer.setEnabled(end[0] < count);
-        };
-        older.addListener(SWT.Selection, event -> { end[0] -= pageSize; refresh.run(); });
-        newer.addListener(SWT.Selection, event -> { end[0] = Math.min(count, end[0] + pageSize); refresh.run(); });
-        refresh.run();
-        dialog.setSize(800, 600);
-        dialog.open();
+            newer.setEnabled(end < count);
+            load.setEnabled(loadOlder != null && !loadingOlder);
+            status.setText(loadingOlder ? "Loading older turns…"
+                    : olderStatus != null ? olderStatus : count == 0 ? "No earlier messages loaded." : "");
+            shell.layout();
+        }
     }
 
     private void updateWelcome() {
@@ -229,6 +276,7 @@ final class ChatHistoryPanel extends Composite {
         final var display = getDisplay();
         display.addFilter(SWT.MouseVerticalWheel, wheel);
         addDisposeListener(event -> {
+            if (olderReader != null) { olderReader.shell.dispose(); }
             display.removeFilter(SWT.MouseVerticalWheel, wheel);
             display.timerExec(-1, reflowTask);
         });

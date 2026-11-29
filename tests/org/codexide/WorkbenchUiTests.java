@@ -28,6 +28,7 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Event;
+import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Table;
 import org.eclipse.swt.widgets.ToolBar;
 import org.eclipse.swt.widgets.ToolItem;
@@ -72,6 +73,8 @@ public final class WorkbenchUiTests implements IApplication {
         final AtomicInteger turns = new AtomicInteger();
         final AtomicInteger resumes = new AtomicInteger();
         volatile CountDownLatch resumeGate;
+        volatile CountDownLatch olderPageGate;
+        private boolean retriedLastPage;
         Fixture(final CountDownLatch startupGate) throws java.io.IOException {
             final Thread thread = new Thread(() -> {
                 try {
@@ -94,13 +97,27 @@ public final class WorkbenchUiTests implements IApplication {
                         } else if ("thread/list".equals(method)) {
                             final JSONArray data = new JSONArray(); data.add(thread("existing-test")); result.put("data", data);
                         } else if ("thread/turns/list".equals(method)) {
-                            final JSONObject message = new JSONObject().put("id", "earlier-message")
-                                    .put("type", "agentMessage").put("text", "Loaded before resume\n" + "Earlier answer text.\n".repeat(350));
-                            final JSONArray items = new JSONArray();
-                            items.add(message);
-                            final JSONArray turns = new JSONArray();
-                            turns.add(new JSONObject().put("id", "earlier-turn").put("items", items));
-                            result.put("data", turns);
+                            final String cursor = rpc.optJSONObject("params").optString("cursor", "");
+                            final CountDownLatch gate = olderPageGate;
+                            if (!cursor.isEmpty() && gate != null) { gate.await(); }
+                            if (!"last-page".equals(cursor) || retriedLastPage) {
+                                final String text = switch (cursor) {
+                                    case "older-page" -> "First fetched older message";
+                                    case "last-page" -> "Last fetched older message";
+                                    default -> "Loaded before resume\n" + "Earlier answer text.\n".repeat(350);
+                                };
+                                final JSONObject message = new JSONObject().put("id", "message-" + cursor)
+                                        .put("type", "agentMessage").put("text", text);
+                                final JSONArray items = new JSONArray();
+                                items.add(message);
+                                final JSONArray turns = new JSONArray();
+                                turns.add(new JSONObject().put("id", "turn-" + cursor).put("items", items));
+                                result.put("data", turns);
+                                if (cursor.isEmpty()) { result.put("nextCursor", "older-page"); }
+                                if ("older-page".equals(cursor)) { result.put("nextCursor", "last-page"); }
+                            } else {
+                                retriedLastPage = true;
+                            }
                         } else if ("thread/read".equals(method) || "thread/resume".equals(method)) {
                             final String id = rpc.optJSONObject("params").optString("threadId", "existing-test");
                             result.put("thread", thread(id));
@@ -267,6 +284,7 @@ public final class WorkbenchUiTests implements IApplication {
             gate.countDown();
             final var composer = (org.eclipse.swt.widgets.Text) field(chat, "input");
             pump(display, composer::getEnabled, "composer becomes ready after resume");
+            exerciseOlderTurns(display, chat);
         } finally {
             server.resumeGate = null;
             gate.countDown();
@@ -277,6 +295,43 @@ public final class WorkbenchUiTests implements IApplication {
         final MPartStack saved = stack(window);
         if (saved != null) { saved.setVisible(false); saved.setToBeRendered(false); }
     }
+    private static void exerciseOlderTurns(final Display display, final CodexChatComposite chat) throws Exception {
+        final var link = (org.eclipse.swt.widgets.Link) field(chat.history, "olderLink");
+        final CountDownLatch gate = new CountDownLatch(1);
+        server.olderPageGate = gate;
+        final Shell reader;
+        try {
+            final Event clicked = new Event();
+            clicked.text = "load";
+            link.notifyListeners(SWT.Selection, clicked);
+            final Object viewer = field(chat.history, "olderReader");
+            RegressionTests.require(viewer != null, "loading older turns opens the reader immediately");
+            reader = (Shell) field(viewer, "shell");
+            final var body = (org.eclipse.swt.custom.StyledText) field(viewer, "messages");
+            final var status = (org.eclipse.swt.widgets.Label) field(viewer, "status");
+            final var load = (org.eclipse.swt.widgets.Button) field(viewer, "load");
+            RegressionTests.require(reader.isVisible() && status.getText().contains("Loading older turns")
+                    && link.getText().contains("Loading older turns") && !load.getEnabled(),
+                    "pending history remains visible in the reader and cannot be requested twice");
+            server.olderPageGate = null;
+            gate.countDown();
+            pump(display, () -> body.getText().contains("First fetched older message") && load.getEnabled(),
+                    "the fetched page is shown in the same reader");
+            load.notifyListeners(SWT.Selection, new Event());
+            pump(display, () -> status.getText().contains("Could not load") && load.getEnabled(),
+                    "a failed page shows an error and can be retried");
+            load.notifyListeners(SWT.Selection, new Event());
+            pump(display, () -> body.getText().contains("Last fetched older message") && !load.getEnabled(),
+                    "the final page is visible and further server loading stops");
+        } finally {
+            server.olderPageGate = null;
+            gate.countDown();
+            final Object viewer = field(chat.history, "olderReader");
+            if (viewer != null) { ((Shell) field(viewer, "shell")).dispose(); }
+        }
+        RegressionTests.require(link.getText().contains("Browse earlier messages"), "loaded messages remain accessible after closing the reader");
+    }
+
     private static Object field(final Object target, final String name) throws Exception {
         final Field f = target.getClass().getDeclaredField(name); f.setAccessible(true); return f.get(target);
     }

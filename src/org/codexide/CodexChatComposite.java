@@ -448,6 +448,8 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     private final java.util.Deque<ChatBubble> runtimeInfoBubbles = new java.util.ArrayDeque<>();
     private String olderHistoryCursor;
     private boolean loadingEarlier;
+    private int olderHistoryRequest;
+    private String olderHistoryStatus;
     /** UI-thread only: local user bubble awaiting its server-side item id. */
     private ChatBubble pendingUserBubble;
     /** UI-thread only: temporary first-message preview shown while thread/start is pending. */
@@ -818,6 +820,12 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         sash.setWeights(new int[] { 70, 30 });
 
         connectionListener = state -> asyncExec(() -> {
+            if (state != CodexUiSession.ConnectionState.CONNECTED && loadingEarlier) {
+                olderHistoryRequest++;
+                loadingEarlier = false;
+                olderHistoryStatus = "Connection interrupted. Reconnect and try again.";
+                updateOlderTranscriptLink();
+            }
             updateConnectionUi();
         });
         session.addConnectionListener(connectionListener);
@@ -1214,8 +1222,6 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     public void onSessionDisconnected() {
         asyncExec(() -> {
             threadReady = false;
-            loadingEarlier = false;
-            updateOlderTranscriptLink();
             modelSettingsGeneration++; resolvedModelSettings = null; updateModelLabel();
             waitingRequests = 0;
             latestThreadStatus = null;
@@ -2579,28 +2585,39 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     }
 
     void setOlderHistoryCursor(final String cursor) {
-        olderHistoryCursor = cursor;
+        olderHistoryCursor = cursor == null || cursor.isBlank() ? null : cursor;
         updateOlderTranscriptLink();
     }
 
     private void updateOlderTranscriptLink() {
-        history.showOlderTranscript(olderTranscript, olderHistoryCursor != null && !loadingEarlier ? this::loadOlderHistory : null);
+        history.showOlderTranscript(olderTranscript, olderHistoryCursor == null ? null : this::loadOlderHistory,
+                loadingEarlier, olderHistoryStatus);
     }
 
     private void loadOlderHistory() {
         final String cursor = olderHistoryCursor;
+        if (cursor == null || loadingEarlier) { return; }
         final var client = session.client();
-        if (cursor == null || loadingEarlier || !session.isConnected()) { return; }
+        if (!session.isConnected() || client == null) {
+            olderHistoryStatus = "Connect to Codex to load older turns.";
+            updateOlderTranscriptLink();
+            return;
+        }
         final String id = threadId;
+        final int request = ++olderHistoryRequest;
         loadingEarlier = true;
+        olderHistoryStatus = null;
         updateOlderTranscriptLink();
-        session.executeMetadata(() -> {
+        session.executeHistory(() -> {
             try {
-                final var page = client.threads().turnsList(id, 12, "desc", "full", cursor);
+                final var page = client.threads().turnsList(id, 12, "desc", "full", cursor, 10000L);
+                if (page.raw() == null || page.raw().optJSONArray("data") == null) {
+                    throw new IllegalStateException("Missing page of older turns.");
+                }
                 final List<ThreadItem> items = ConversationViews.chronologicalItems(page.data());
                 asyncExec(() -> {
+                    if (request != olderHistoryRequest || client != session.client()) { return; }
                     loadingEarlier = false;
-                    if (client != session.client()) { updateOlderTranscriptLink(); return; }
                     final List<String> loaded = new ArrayList<>();
                     for (final ThreadItem item : items) {
                         if (item != null && item.id() != null && !bubblesById.containsKey(item.id()) && archivedItemIds.add(item.id())) {
@@ -2608,13 +2625,20 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                         }
                     }
                     olderTranscript.addAll(0, loaded);
-                    setOlderHistoryCursor(cursor.equals(page.nextCursor()) ? null : page.nextCursor());
+                    final String next = page.nextCursor();
+                    final boolean more = next != null && !next.isBlank() && !cursor.equals(next);
+                    olderHistoryStatus = more
+                            ? loaded.isEmpty() ? "This page contained no new messages." : null
+                            : loaded.isEmpty() && olderTranscript.isEmpty() ? "No earlier messages." : "All earlier turns are loaded.";
+                    setOlderHistoryCursor(more ? next : null);
+                    history.showLoadedOlderMessages(loaded.size());
                 });
             } catch (final RuntimeException ex) {
                 asyncExec(() -> {
+                    if (request != olderHistoryRequest) { return; }
                     loadingEarlier = false;
+                    olderHistoryStatus = "Could not load earlier messages. Try again.";
                     updateOlderTranscriptLink();
-                    postInfo("Could not load earlier messages. Check the connection and try again.");
                 });
             }
         });
