@@ -93,6 +93,8 @@ public final class CodexUiSession {
     private final Map<String, ChatPeer> chats = new HashMap<String, ChatPeer>();
     /** Guards MCP startup timestamps keyed by thread id and server name. */
     private final Map<String, Long> mcpStartupNanos = new HashMap<String, Long>();
+    private record McpStartupKey(String threadId, String name) { }
+    private final Map<McpStartupKey, String> mcpStartupStatus = new java.util.LinkedHashMap<>();
     private final List<RateLimitsListener> rateLimitsListeners = new CopyOnWriteArrayList<RateLimitsListener>();
     private final List<SkillsListener> skillsListeners = new CopyOnWriteArrayList<SkillsListener>();
     /** Models and their supported reasoning efforts, cached once per session at connect time. */
@@ -155,6 +157,10 @@ public final class CodexUiSession {
             generation.incrementAndGet();
             rateLimitsRefreshPending.set(false);
             modelCatalogRefreshPending.set(false);
+            synchronized (mcpStartupNanos) {
+                mcpStartupNanos.clear();
+                mcpStartupStatus.clear();
+            }
             publishConnection(ConnectionState.CONNECTING);
             // Wake the old executor's pending RPC and cancel its approvals first.
             // No queued operation is allowed to migrate to the fresh process.
@@ -230,7 +236,7 @@ public final class CodexUiSession {
         // turn/start.collaborationMode (plan mode with request_user_input questions).
         try {
             started.initialize(
-                    new ClientInfo("codex_eclipse", "CodexIDE Community Fork", "1.4.10"),
+                    new ClientInfo("codex_eclipse", "CodexIDE Community Fork", "1.4.12"),
                     new Capabilities().experimentalApi(true));
         } catch (final RuntimeException ex) {
             started.close();
@@ -241,6 +247,7 @@ public final class CodexUiSession {
         }
         // One session-wide subscriber for the rolling rate-limit notification; the
         // snapshots fan out to every registered RateLimitsListener.
+        final long startedGeneration = generation.get();
         started.addListener(new CodexEventListener() {
             @Override
             public void onAccountRateLimitsUpdated(final RateLimits rateLimits) {
@@ -260,7 +267,7 @@ public final class CodexUiSession {
 
             @Override
             public void onMcpServerStartupStatusUpdated(final McpServerStartupStatus status) {
-                logMcpStartupStatus(status);
+                logMcpStartupStatus(status, startedGeneration);
             }
         });
         client = started;
@@ -353,7 +360,19 @@ public final class CodexUiSession {
     }
 
     /** Records MCP startup transitions without logging commands, arguments, environment or errors. */
-    private void logMcpStartupStatus(final McpServerStartupStatus startupStatus) {
+    Map<String, String> mcpStartupStatus(final String threadId) {
+        final Map<String, String> snapshot = new java.util.TreeMap<>();
+        synchronized (mcpStartupNanos) {
+            mcpStartupStatus.forEach((key, value) -> {
+                if (java.util.Objects.equals(threadId, key.threadId())) {
+                    snapshot.put(key.name(), value);
+                }
+            });
+        }
+        return snapshot;
+    }
+
+    private void logMcpStartupStatus(final McpServerStartupStatus startupStatus, final long expectedGeneration) {
         if (startupStatus == null) {
             return;
         }
@@ -364,6 +383,15 @@ public final class CodexUiSession {
         final String key = threadId + "\n" + name;
         long elapsedMillis = -1L;
         synchronized (mcpStartupNanos) {
+            if (generation.get() != expectedGeneration) { return; }
+            if (startupStatus.name() != null) {
+                final var startupKey = new McpStartupKey(rawThreadId, name);
+                mcpStartupStatus.remove(startupKey);
+                mcpStartupStatus.put(startupKey, McpDiagnostics.startupStatus(startupStatus));
+                if (mcpStartupStatus.size() > 256) {
+                    mcpStartupStatus.remove(mcpStartupStatus.keySet().iterator().next());
+                }
+            }
             if ("starting".equals(status)) {
                 mcpStartupNanos.put(key, Long.valueOf(System.nanoTime()));
             } else {

@@ -13,7 +13,7 @@ bash scripts/test.sh
 xvfb-run -a bash scripts/test.sh --ui
 ```
 
-Output: `repository/target/codexide-update-site-1.4.10-SNAPSHOT.zip` (Eclipse p2 archive).
+Output: `repository/target/codexide-update-site-1.4.12-SNAPSHOT.zip` (Eclipse p2 archive).
 CI builds and tests on Linux (including native SWT), plus core/process smoke tests on macOS and Windows. Linux attaches this ZIP. No API/SAP credentials are required for tests.
 For PDE, import the root as an Existing Project into Workspace and run an Eclipse Application
 against a separate test workspace. Manifest, plugin.xml, .project and .classpath are included.
@@ -86,17 +86,14 @@ build: it publishes exactly the ZIP attached to each GitHub Release. See [PUBLIS
 for one-time Pages setup, channel behavior, verification and the versioned p2 layout.
 Run its standalone regression suite with `python -m unittest discover -s tests/publishing -v`.
 
-## Attachment request regression (1.4.4 / 1.4.5)
+## Attachment and MCP diagnostics regression
 
-`AttachmentRequestUiTests` runs in the native Linux suite with an isolated in-memory preference
-store and fake app-server. It constructs the actual chat, supplies the image state normally
-populated by the unchanged chooser, clicks Send/queue and inspects received JSON-RPC messages.
-It checks `localImage` path fidelity (including spaces) in `turn/start`, `turn/steer` and an
-attachment-only queued turn; clearing the composer must not clear the outgoing snapshot.
-The 1.4.5 extension verifies multiple CSV/PDF local paths, unchanged `localImage` encoding,
-attachment wording/draft restoration and persistent status updates that do not grow history.
-This verifies GUI-to-app-server transmission, not document interpretation by a paid model.
-The maintainer reported real-model image/CSV/PDF success in 1.4.4; verify 1.4.5 in Eclipse too.
+`AttachmentRequestUiTests` constructs the chat and diagnostics dialog against a fake App Server.
+It checks the original image path on start and steer, document URIs in mixed and document-only
+requests, Unicode and spaces in paths, draft restoration, and asynchronous diagnostics refresh.
+`McpDiagnosticsTests` covers conversation scoping, pagination and the omission of sensitive raw
+fields from reports. Real document interpretation and access to configured MCP servers are
+covered by acceptance testing in Eclipse.
 
 `ChatUiTests` covers collapsed streamed details, individual disclosure with Logs off, global Logs,
 bounded previews, full command descriptions, visible failed summaries, scroll-follow and

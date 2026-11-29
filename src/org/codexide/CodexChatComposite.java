@@ -741,7 +741,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         final Image attachmentIcon = ConversationTabIcons.paperclipDescriptor().createImage(getDisplay());
         attachButton.setImage(attachmentIcon);
         attachBar.addDisposeListener(event -> attachmentIcon.dispose());
-        attachButton.setToolTipText("Attach local files (or paste an image with Ctrl+V)");
+        attachButton.setToolTipText("Attach local files. Documents are opened by Codex from their original path.");
         attachButton.setEnabled(false);
         attachButton.addSelectionListener(new SelectionAdapter() {
             @Override
@@ -2323,7 +2323,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     }
 
     // ------------------------------------------------------------------
-    // Local file attachments (existing localImage wire representation)
+    // Local file attachments
     // ------------------------------------------------------------------
 
     /** UI thread only: prompts for a local file and attaches it to the next message. */
@@ -3022,15 +3022,30 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
      * Builds the input item list: attached images first, then the message text with any skill
      * ({@code $name}) and app-mention ({@code @name}) references pulled out into
      * {@link InputItem#skill}/{@link InputItem#mention} items, in order. The referenced name may
-     * contain spaces; the longest known name is matched after each prefix.
+     * contain spaces; the longest known name is matched after each prefix. Document links are
+     * appended as a separate text item so they cannot be mistaken for mentions.
      */
-    private List<InputItem> buildInput(final String message, final List<String> images) {
+    private List<InputItem> buildInput(final String message, final List<String> attachments) {
         final List<InputItem> items = new ArrayList<InputItem>();
-        for (final String path : images) {
-            items.add(InputItem.localImage(path));
+        final StringBuilder documents = new StringBuilder();
+        for (final String path : attachments) {
+            final File file = new File(path);
+            final String name = file.getName().toLowerCase(java.util.Locale.ROOT);
+            final int dot = name.lastIndexOf('.');
+            final String extension = dot < 0 ? "" : name.substring(dot + 1);
+            switch (extension) {
+                case "png", "jpg", "jpeg", "gif", "bmp", "webp" -> items.add(InputItem.localImage(path));
+                default -> documents.append("- ").append(file.toURI().toASCIIString()).append('\n');
+            }
         }
         if (message != null && !message.isEmpty()) {
             appendTextAndReferences(message, items);
+        }
+        if (documents.length() > 0) {
+            items.add(InputItem.text("Local documents attached by the user (file URIs):\n" + documents
+                    + "Open the original files with local tools as needed for the request. "
+                    + "Read relevant data and metadata from the original format. "
+                    + "Report any file you cannot open."));
         }
         if (items.isEmpty()) {
             items.add(InputItem.text(""));

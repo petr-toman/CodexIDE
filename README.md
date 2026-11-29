@@ -250,13 +250,16 @@ Manual Archive installation remains available as an alternative.
   original IDE context without overwriting an existing draft; sending is a separate action.
 - **Logs** toggles bounded, sanitized command-output previews. Errors and approvals stay visible.
 
-### Local attachments and conversation appearance (since 1.4.5)
+### Local attachments, MCP diagnostics and conversation appearance
 
 - The paperclip selects **local files**; All files is the default filter. Add several files before
   sending. Hover the attachment count to inspect their paths; double-click it to clear them.
-- Transport stays identical to 1.4.4: local paths use the existing `localImage` input. The maintainer
-  reported successful image, CSV and PDF use in their CLI/model setup. This is not a new uploader,
-  file converter or a guarantee that every format is supported by every CLI/model version.
+- PNG, JPEG, GIF, BMP and WebP attachments use Codex image input. Other files are included as
+  local file links. Codex can open the original with its local tools, subject to permissions,
+  and inspect the relevant contents and metadata. The file remains at its original path.
+- Open **MCP Diagnostics…** from the Codex view menu to inspect server connection and authorization
+  status, available tools and error categories. **Refresh** queries the App Server again. The
+  copyable report omits raw errors, endpoint URLs, environment variables and credentials.
 - User messages have a subtle theme-derived tint; answers keep the existing Markdown renderer.
 - Technical summaries are collapsed by default. Use the disclosure arrow for the full description
   and available output. **Logs** expands/collapses command details globally; individual details

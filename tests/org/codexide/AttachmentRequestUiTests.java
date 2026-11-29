@@ -65,18 +65,25 @@ public final class AttachmentRequestUiTests {
         });
         return found[0];
     }
-    private static void hasImage(final JSONObject request, final Path image, final boolean imageOnly) {
-        hasAttachments(request, List.of(image), imageOnly);
-    }
-    private static void hasAttachments(final JSONObject request, final List<Path> paths, final boolean filesOnly) {
+    private static void hasImage(final JSONObject request, final Path image) {
         final JSONArray items = request.optJSONObject("params").optJSONArray("input");
-        RegressionTests.require(items != null && items.size() == paths.size() + (filesOnly ? 0 : 1), "attachments and text are present on the wire");
-        for (int i = 0; i < paths.size(); i++) {
-            final JSONObject file = items.optJSONObject(i);
-            RegressionTests.require("localImage".equals(file.optString("type", ""))
-                    && paths.get(i).toString().equals(file.optString("path", "")), "localImage keeps the existing exact local path for every file type");
+        RegressionTests.require(items.size() >= 2, "image and prompt reach app-server");
+        final JSONObject first = items.optJSONObject(0);
+        RegressionTests.require("localImage".equals(first.optString("type", ""))
+                && image.toString().equals(first.optString("path", "")), "image retains its original path");
+        RegressionTests.require("text".equals(items.optJSONObject(1).optString("type", "")), "prompt accompanies image");
+    }
+    private static void hasDocuments(final JSONObject request, final int documentIndex, final Path... paths) {
+        final JSONArray items = request.optJSONObject("params").optJSONArray("input");
+        RegressionTests.require(items.size() == documentIndex + 1, "one text item contains the original documents");
+        final JSONObject item = items.optJSONObject(documentIndex);
+        RegressionTests.require("text".equals(item.optString("type", "")) && !item.has("path"), "documents are not image inputs");
+        final String text = item.optString("text", "");
+        for (final Path path : paths) {
+            RegressionTests.require(text.contains(path.toFile().toURI().toASCIIString()), "document has the original escaped URI");
         }
-        if (!filesOnly) { RegressionTests.require("text".equals(items.optJSONObject(paths.size()).optString("type", "")), "prompt accompanies the files"); }
+        RegressionTests.require(!text.contains("contract,amount") && !text.contains("%PDF-1.4") && !text.contains("<secret>"),
+                "document contents are read by the agent when needed");
     }
     @SuppressWarnings("unchecked")
     public static void main(final String[] args) throws Exception {
@@ -132,17 +139,22 @@ public final class AttachmentRequestUiTests {
             // This is the state populated by the existing file chooser / clipboard path.
             attached.add(first.toString()); invoke(chat, "refreshAttachments"); input.setText("Describe the image");
             send.notifyListeners(SWT.Selection, new Event());
-            final JSONObject start = request(display, server, "turn/start"); hasImage(start, first, false);
+            final JSONObject start = request(display, server, "turn/start"); hasImage(start, first);
             RegressionTests.require(attached.isEmpty(), "composer clears after creating the outgoing snapshot");
             pump(display, () -> chat.currentTurnId != null);
 
-            attached.add(second.toString()); invoke(chat, "refreshAttachments"); input.setText("Check this second image");
+            final Path xml = Files.writeString(dir.resolve("schema #1 @draft.XML"), "<secret>example</secret>");
+            attached.add(second.toString());
+            attached.add(xml.toString());
+            invoke(chat, "refreshAttachments"); input.setText("Compare the second image with the schema");
             send.notifyListeners(SWT.Selection, new Event());
-            hasImage(request(display, server, "turn/steer"), second, false);
+            final JSONObject steer = request(display, server, "turn/steer");
+            hasImage(steer, second);
+            hasDocuments(steer, 2, xml);
             pump(display, send::getEnabled);
-            hasImage(start, first, false);
+            hasImage(start, first);
 
-            // Local CSV/PDF files use the unchanged transport, including multiple queued files.
+            // Queued document-only requests preserve multiple original file paths.
             attached.add(csv.toString()); attached.add(pdf.toString());
             invoke(chat, "refreshAttachments"); input.setText("");
             final Label filesLabel = (Label) field(chat, "attachmentsLabel");
@@ -164,7 +176,7 @@ public final class AttachmentRequestUiTests {
             final Event queued = new Event(); queued.stateMask = SWT.MOD1;
             send.notifyListeners(SWT.Selection, queued);
             chat.setTurnInProgressOnUi(false);
-            hasAttachments(request(display, server, "turn/start"), List.of(csv, pdf), true);
+            hasDocuments(request(display, server, "turn/start"), 0, csv, pdf);
             RegressionTests.require(status.getText().equals("Connected · working"), "starting the queued turn updates the persistent indicator");
             chat.onWaitingForUser(true);
             pump(display, () -> status.getText().contains("waiting for your decision"));
@@ -172,8 +184,26 @@ public final class AttachmentRequestUiTests {
             pump(display, () -> status.getText().equals("Connected · working"));
             chat.setTurnInProgressOnUi(false);
             RegressionTests.require(status.getText().equals("Connected · ready"), "turn completion clears the busy state");
+            server.held.add("mcpServerStatus/list");
+            final McpDiagnosticsDialog diagnostics = new McpDiagnosticsDialog(shell, session, chat.threadId());
+            diagnostics.setBlockOnOpen(false);
+            diagnostics.open();
+            final Text report = (Text) field(diagnostics, "details");
+            final Button refresh = (Button) field(diagnostics, "refreshButton");
+            final Button copy = (Button) field(diagnostics, "copyButton");
+            final JSONObject statusRequest = request(display, server, "mcpServerStatus/list");
+            RegressionTests.require(report.getText().contains("Loading") && !refresh.isEnabled() && !copy.isEnabled(),
+                    "diagnostics stays open while waiting for inventory");
+            final var mcp = new JSONObject().put("name", "test-server").put("runtimeStatus", "connected");
+            server.reply(statusRequest, new JSONObject().put("data", new JSONArray().put(0, mcp)));
+            pump(display, copy::isEnabled);
+            RegressionTests.require(report.getText().contains("test-server") && report.getText().contains("Connected"),
+                    "diagnostics displays the returned status");
+            refresh.notifyListeners(SWT.Selection, new Event());
+            request(display, server, "mcpServerStatus/list");
+            diagnostics.close();
             shell.dispose(); RegressionTests.require(icon.isDisposed(), "view owns and releases the icon");
-            System.out.println("PASS: chat construction, persistent status and unchanged local image/CSV/PDF requests in start, steer and queue");
+            System.out.println("PASS: chat construction, persistent status, MCP diagnostics, image input and local document references in start, steer and queue");
         } finally {
             if (!shell.isDisposed()) { shell.dispose(); }
             session.close(); server.close(); singleton.set(null, previous); PlanStepIcons.dispose(); display.dispose();

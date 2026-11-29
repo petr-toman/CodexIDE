@@ -86,7 +86,15 @@ public final class ConversationView extends ViewPart {
         chat = new CodexChatComposite(parent, CodexPlugin.getDefault().session(), true);
         final IToolBarManager toolbar = getViewSite().getActionBars().getToolBarManager();
         toolbar.add(chat.connectionAction());
-        getViewSite().getActionBars().getMenuManager().add(chat.connectionAction());
+        final var menu = getViewSite().getActionBars().getMenuManager();
+        menu.add(chat.connectionAction());
+        menu.add(new Action("MCP Diagnostics…") {
+            @Override
+            public void run() {
+                final CodexUiSession session = CodexPlugin.getDefault().session();
+                new McpDiagnosticsDialog(getSite().getShell(), session, chat.threadId()).open();
+            }
+        });
         getViewSite().getActionBars().updateActionBars();
         savePending = () -> {
             if (chat != null && !chat.isDisposed()) { persistConversationState(); }
