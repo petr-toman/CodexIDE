@@ -164,7 +164,7 @@ Případně lze použít artefakt sestavení:
 1. Na [GitHub Actions](https://github.com/petr-toman/CodexIDE/actions/workflows/build.yml?query=branch%3Amain)
    otevřete úspěšný běh větve **main** a stáhněte artefakt **CodexIDE-update-site**.
    Stažení může vyžadovat přihlášení ke GitHubu. Rozbalte vnější ZIP: uvnitř je instalační
-   `codexide-update-site-1.4.10-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
+   `codexide-update-site-1.4.11-SNAPSHOT.zip`. Samostatný ZIP update site už nerozbalujte.
 2. Eclipse → **Help → Install New Software… → Add… → Archive…** a vyberte ZIP update site.
 3. Zvolte **CodexIDE Community Fork**, potvrďte instalaci a restartujte Eclipse.
 4. Pokud již nainstalovaný upstream blokuje aktualizaci, odinstalujte pouze CodexIDE v

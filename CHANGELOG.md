@@ -1,5 +1,12 @@
 # Community fork changes
 
+## 1.4.11 beta 1 — 2026-11-29
+
+- Open stored conversations immediately and show history before Codex resumes the session.
+- Restore transcript scrolling during long responses and open older turns directly in the transcript reader.
+- Bound chat rendering and diff previews. Preserve exact file references and the permissions selected when a message was queued.
+- Add editor context preview, ADT navigation, MCP diagnostics and form input. Live SAP validation remains pending.
+
 ## 1.4.10 candidate — 2026-11-28
 
 - Give user messages a responsive right inset with the same right edge as full-width answers. Fade the inset in narrow docks and cap it in wide panes; remove horizontal padding from Codex answers so text starts at the conversation's left edge.
