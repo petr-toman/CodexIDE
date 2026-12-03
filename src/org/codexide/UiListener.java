@@ -56,6 +56,7 @@ final class UiListener implements CodexEventListener {
         asyncExec(new Runnable() {
             @Override
             public void run() {
+                UiListener.this.codexChatComposite.beginUsageTurn(turn == null ? null : turn.id());
                 UiListener.this.codexChatComposite.setTurnInProgressOnUi(true);
             }
         });
@@ -72,6 +73,7 @@ final class UiListener implements CodexEventListener {
         asyncExec(new Runnable() {
             @Override
             public void run() {
+                UiListener.this.codexChatComposite.finishUsageTurn(turn == null ? null : turn.id());
                 UiListener.this.codexChatComposite.flushDeltas();
                 if (failed) {
                     // Before the turn state is cleared: clearing it drains the message queue, and

@@ -421,6 +421,13 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     /** UI-thread only: a coalesced Changes-tab render is scheduled and not yet executed. */
     private boolean diffRenderScheduled;
     /** UI-thread only: tokens sitting in the context window / window size (-1 = unknown). */
+    private JSONObject usageTotal;
+    private JSONObject turnUsageBaseline;
+    private JSONObject lastTurnUsage;
+    private String usageTurnId;
+    private String completedUsageTurnId;
+    private static final String USAGE_URL = "https://chatgpt.com/codex/settings/usage";
+    private static final String PRICING_URL = "https://developers.openai.com/codex/pricing";
     private long contextUsed = -1;
     private long contextLimit = -1;
 
@@ -693,6 +700,16 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             }
         });
 
+        final ToolItem usageHelp = new ToolItem(selectorBar, SWT.PUSH);
+        usageHelp.setText("ⓘ");
+        usageHelp.setToolTipText("Model guidance and token usage");
+        usageHelp.addSelectionListener(new SelectionAdapter() {
+            @Override
+            public void widgetSelected(final SelectionEvent event) {
+                showUsageHelp();
+            }
+        });
+
         goalItem = new ToolItem(selectorBar, SWT.DROP_DOWN);
         goalItem.setToolTipText("Set a thread goal and token budget");
         goalItem.setText("Goal");
@@ -858,6 +875,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         if (thread == null || thread.id() == null) {
             return;
         }
+        resetUsageTracking();
         threadId = thread.id();
         threadReady = true;
         latestThreadStatus = thread.status();
@@ -979,6 +997,9 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
                     asyncExec(new Runnable() {
                         @Override
                         public void run() {
+                            resetUsageTracking();
+                            // A newly created thread has no previous model requests.
+                            usageTotal = new JSONObject();
                             threadStarting = false;
                             threadStartFailed = false;
                             notifyStateChanged();
@@ -1183,6 +1204,7 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
     @Override
     public void onSessionRestarted() {
         asyncExec(() -> {
+            resetUsageTracking();
             threadReady = false;
             pauseQueue("codex reconnected");
             final org.codexide.codex.CodexHarnessClient current = session.client();
@@ -3359,6 +3381,20 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
         if (totals == null) {
             totals = usage;
         }
+        final String eventTurn = params.optString("turnId", "");
+        if (!eventTurn.isEmpty() && usage.optJSONObject("total") != null) {
+            if (eventTurn.equals(usageTurnId)) {
+                usageTotal = totals;
+            } else if (eventTurn.equals(completedUsageTurnId) && usageTurnId == null) {
+                usageTotal = totals;
+                lastTurnUsage = usageDelta(turnUsageBaseline, totals);
+            } else if (usageTurnId == null) {
+                usageTotal = totals;
+            } else {
+                // Unexpected/interleaved event: do not attribute its tokens to this turn.
+                turnUsageBaseline = null;
+            }
+        }
         final long input = firstLong(totals, "inputTokens", "input_tokens");
         final long output = firstLong(totals, "outputTokens", "output_tokens");
 
@@ -3383,6 +3419,10 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
             if (input > 0 || output > 0) {
                 tip.append('\n').append("Tokens: ").append(formatCount(input)).append(" in / ").append(formatCount(output)).append(" out");
             }
+            if (lastTurnUsage != null) {
+                tip.append('\n').append("Last finished turn: ").append(formatCount(lastTurnUsage.optLong("totalTokens", 0))).append(" tokens");
+            }
+            tip.append('\n').append("Use ⓘ for details and account usage.");
             contextIndicator.setToolTipText(tip.toString());
             contextIndicator.redraw();
         }
@@ -3457,6 +3497,85 @@ public final class CodexChatComposite extends Composite implements ChatPeer {
 
     /** UI thread only: pops the quota balloon just under the label, on a left click. */
     private void showQuotaPopup() {
+        showUsageHelp();
+    }
+
+    private void resetUsageTracking() {
+        usageTotal = null;
+        turnUsageBaseline = null;
+        lastTurnUsage = null;
+        usageTurnId = null;
+        completedUsageTurnId = null;
+    }
+
+    void beginUsageTurn(final String turnId) {
+        if (turnId == null || turnId.equals(usageTurnId)) { return; }
+        usageTurnId = turnId;
+        completedUsageTurnId = null;
+        turnUsageBaseline = usageTotal;
+        // A missing baseline on a resumed conversation must not be interpreted as zero.
+        usageTotal = null;
+    }
+
+    void finishUsageTurn(final String turnId) {
+        if (turnId == null || !turnId.equals(usageTurnId)) { return; }
+        lastTurnUsage = usageDelta(turnUsageBaseline, usageTotal);
+        completedUsageTurnId = turnId;
+        usageTurnId = null;
+    }
+
+    private static JSONObject usageDelta(final JSONObject before, final JSONObject after) {
+        if (before == null || after == null) { return null; }
+        final JSONObject result = new JSONObject();
+        for (final String key : new String[] {"inputTokens", "cachedInputTokens", "outputTokens", "reasoningOutputTokens", "totalTokens"}) {
+            if (!after.has(key)) { return null; }
+            final long oldValue = before.optLong(key, 0);
+            final long newValue = after.optLong(key, -1);
+            if (newValue < oldValue || oldValue < 0) { return null; }
+            result.put(key, newValue - oldValue);
+        }
+        return result;
+    }
+
+    private void showUsageHelp() {
+        final Shell popup = new Shell(getShell(), SWT.DIALOG_TRIM | SWT.RESIZE);
+        popup.setText("Codex usage and model guidance");
+        popup.setLayout(new GridLayout(1, false));
+        final Label details = new Label(popup, SWT.WRAP);
+        final GridData data = new GridData(SWT.FILL, SWT.FILL, true, true);
+        data.widthHint = 420;
+        details.setLayoutData(data);
+        final StringBuilder info = new StringBuilder("Next task: ").append(modelItem.getText())
+                .append("\n\nLow: simple edits and quick answers.\nMedium: everyday development; balanced effort.\nHigh: complex debugging and refactoring.\nExtra high / Max (if supported): demanding tasks; potentially much greater consumption.")
+                .append("\nModel capabilities and prices vary. Reasoning effort is not a fixed token multiplier.")
+                .append("\n\nAccount quota used: ").append(quotaDetails == null ? "Unavailable" : quotaDetails)
+                .append("\n\nLast finished turn (server-reported tokens): ");
+        if (lastTurnUsage == null) {
+            info.append("Unavailable (no complete baseline or usage report).");
+        } else {
+            for (final String key : new String[] {"inputTokens", "cachedInputTokens", "outputTokens", "reasoningOutputTokens", "totalTokens"}) {
+                info.append('\n').append(key).append(": ").append(formatCount(lastTurnUsage.optLong(key, 0)));
+            }
+        }
+        info.append("\nCached input and reasoning are included in input/output totals. Tokens are not subscription quota. Steered messages share a turn.");
+        details.setText(info.toString());
+        addUsageLink(popup, "Open Codex usage dashboard", USAGE_URL);
+        addUsageLink(popup, "Current Codex pricing", PRICING_URL);
+        final Button close = new Button(popup, SWT.PUSH);
+        close.setText("Close");
+        close.addListener(SWT.Selection, event -> popup.close());
+        popup.setDefaultButton(close);
+        popup.pack();
+        popup.open();
+    }
+
+    private static void addUsageLink(final Shell parent, final String label, final String url) {
+        final org.eclipse.swt.widgets.Link link = new org.eclipse.swt.widgets.Link(parent, SWT.NONE);
+        link.setText("<a>" + label + "</a>");
+        link.addListener(SWT.Selection, event -> org.eclipse.swt.program.Program.launch(url));
+    }
+
+    private void showLegacyQuotaPopup() {
         if (quotaDetails == null || quotaLabel.isDisposed()) {
             return;
         }
