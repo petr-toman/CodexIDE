@@ -14,6 +14,9 @@ final class ConversationPreferences {
     static final String SHOW_OUTPUT = "chat.showCommandOutput";
     static final String REOPEN = "chat.reopenOnStartup";
     static final String EXECUTABLE = "connection.executable";
+    static final String CUSTOM_PROXY = "connection.customProxy";
+    static final String PROXY_URL = "connection.proxyUrl";
+    static final String NO_PROXY = "connection.noProxy";
 
     static void initialize(final IPreferenceStore store) {
         store.setDefault(MODE, 1); // Code (workspace-write), never silently escalate permissions.
@@ -21,6 +24,9 @@ final class ConversationPreferences {
         store.setDefault(MODEL, ""); store.setDefault(EFFORT, "");
         store.setDefault(SHOW_OUTPUT, false); store.setDefault(REOPEN, true);
         store.setDefault(EXECUTABLE, "");
+        store.setDefault(CUSTOM_PROXY, false);
+        store.setDefault(PROXY_URL, "");
+        store.setDefault(NO_PROXY, org.codexide.codex.ProxyEnvironment.DEFAULT_BYPASS);
     }
 
     static ThreadStartParams startParams(final IPreferenceStore store) {

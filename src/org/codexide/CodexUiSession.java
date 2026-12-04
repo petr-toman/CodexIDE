@@ -192,6 +192,11 @@ public final class CodexUiSession {
         if (clientFactory == null) {
         org.codexide.codex.CodexExecutable.configure(options, CodexPlugin.getDefault()
                 .getPreferenceStore().getString(ConversationPreferences.EXECUTABLE));
+        final org.eclipse.jface.preference.IPreferenceStore preferences = CodexPlugin.getDefault().getPreferenceStore();
+        if (preferences.getBoolean(ConversationPreferences.CUSTOM_PROXY)) {
+            options.proxy(preferences.getString(ConversationPreferences.PROXY_URL),
+                    preferences.getString(ConversationPreferences.NO_PROXY));
+        }
         // Do not inject mcp_servers.node_repl.enabled=false: when node_repl is absent,
         // this creates an invalid MCP entry and the server exits before initialization.
         // Out of the box request_user_input is only offered to the model in plan
@@ -236,7 +241,7 @@ public final class CodexUiSession {
         // turn/start.collaborationMode (plan mode with request_user_input questions).
         try {
             started.initialize(
-                    new ClientInfo("codex_eclipse", "CodexIDE Community Fork", "1.5.2"),
+                    new ClientInfo("codex_eclipse", "CodexIDE Community Fork", "1.5.4"),
                     new Capabilities().experimentalApi(true));
         } catch (final RuntimeException ex) {
             started.close();

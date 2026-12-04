@@ -136,6 +136,7 @@ public final class CodexHarnessClient implements AutoCloseable {
         if (!env.isEmpty()) {
             builder.environment().putAll(env);
         }
+        options.applyProxy(builder.environment());
         builder.redirectErrorStream(false);
         final Process process = builder.start();
         final JsonRpcPeer peer = new JsonRpcPeer(process.getInputStream(), process.getOutputStream());

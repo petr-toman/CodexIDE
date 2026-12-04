@@ -9,6 +9,24 @@ import org.codexide.codex.model.ClientInfo;
 
 public final class ExecutableTests {
     public static void main(final String[] args) throws Exception {
+        final java.util.Map<String, String> inherited = new java.util.LinkedHashMap<>();
+        inherited.put("Http_Proxy", "http://old.example:80");
+        inherited.put("ALL_PROXY", "socks5://old.example:1080");
+        inherited.put("NO_PROXY", "old.example");
+        inherited.put("PATH", "unchanged");
+        new CodexClientOptions().applyProxy(inherited);
+        RegressionTests.require(inherited.containsKey("Http_Proxy"), "default preserves inherited environment");
+        new CodexClientOptions().proxy("http://proxy.example:8080", ProxyEnvironment.DEFAULT_BYPASS).applyProxy(inherited);
+        RegressionTests.require(!inherited.containsKey("Http_Proxy"), "mixed-case stale proxy removed");
+        RegressionTests.require("http://proxy.example:8080".equals(inherited.get("ALL_PROXY")), "stale all proxy replaced");
+        RegressionTests.require(ProxyEnvironment.DEFAULT_BYPASS.equals(inherited.get("no_proxy")), "local bypass retained");
+        RegressionTests.require("unchanged".equals(inherited.get("PATH")), "unrelated environment retained");
+        for (final String invalid : new String[] {"", "proxy:8080", "ftp://proxy.example", "http://user:secret@proxy.example", "http://proxy.example/path"}) {
+            try {
+                ProxyEnvironment.validate(invalid, "");
+                throw new AssertionError("invalid proxy accepted");
+            } catch (final IllegalArgumentException expected) { }
+        }
         final Path directory = Files.createTempDirectory("codex ide test ");
         final boolean windows = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
         final Path cli = directory.resolve(windows ? "codex.exe" : "codex");
@@ -16,6 +34,8 @@ public final class ExecutableTests {
         try {
             Files.writeString(cli, "#!/usr/bin/env python3\nimport sys,json,os\n"
                     + "assert sys.argv[1:] == ['app-server']\nassert os.environ['NO_COLOR'] == '1'\n"
+                    + "assert os.environ['HTTPS_PROXY'] == 'http://proxy.example:8080'\n"
+                    + "assert os.environ['NO_PROXY'] == 'localhost,127.0.0.1,::1'\n"
                     + "for line in sys.stdin:\n msg=json.loads(line)\n"
                     + " if msg.get('method')=='initialize':\n"
                     + "  print(json.dumps({'id':msg['id'],'result':{'userAgent':'test-codex','platformOs':'linux'}}),flush=True)\n");
@@ -32,6 +52,7 @@ public final class ExecutableTests {
             }
             final CodexClientOptions options = new CodexClientOptions();
             CodexExecutable.configure(options, cli.toString());
+            options.proxy("http://proxy.example:8080", ProxyEnvironment.DEFAULT_BYPASS);
             if (windows) {
                 // A Windows executable cannot use a shebang. Execute the same fake
                 // server through Python, keeping its path-with-spaces argument intact.

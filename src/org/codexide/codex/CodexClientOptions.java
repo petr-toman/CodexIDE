@@ -15,6 +15,21 @@ public final class CodexClientOptions {
     private final List<String> command;
     private final Map<String, String> environment;
     private File workingDirectory;
+    private String proxyUrl;
+    private String proxyBypass;
+
+    public CodexClientOptions proxy(final String url, final String bypass) {
+        ProxyEnvironment.validate(url, bypass);
+        proxyUrl = url;
+        proxyBypass = bypass;
+        return this;
+    }
+
+    void applyProxy(final Map<String, String> environment) {
+        if (proxyUrl != null) {
+            ProxyEnvironment.apply(environment, proxyUrl, proxyBypass);
+        }
+    }
 
     public CodexClientOptions() {
         this.command = new ArrayList<String>();

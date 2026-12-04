@@ -173,3 +173,7 @@ exact native clipboard content, individual compact event summaries, foreground e
 normal font weight and neutral event backgrounds, full commands and live detail output.
 Existing ChatUiTests still cover dark-theme color ownership, scrolling, Logs and bounded output.
 All workbench/connection/mode/model/attachment regressions remain enabled. No events are merged.
+
+## Process-local proxy (1.5.4)
+
+Preferences > Codex > Connection and Appearance offers an optional custom HTTP/HTTPS proxy and a comma-separated bypass list (default localhost,127.0.0.1,::1). Save and reconnect applies the settings to the shared app-server process only. The default inherits the environment unchanged. Custom mode replaces inherited HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and NO_PROXY variants. No authenticated proxy credentials or PAC configuration are supported. Existing config.toml and system/Eclipse proxy settings are not modified. Child tools may inherit proxy variables; this is not network enforcement. ExecutableTests checks validation, inherited-variable replacement and the actual fake CLI process environment without a network connection. Real corporate proxy and local MCP connectivity require manual verification.
